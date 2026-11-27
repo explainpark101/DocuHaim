@@ -1453,20 +1453,20 @@ export default function SettingsPage({
             className="mt-4 scroll-mt-4 pt-4 border-t border-gray-200 dark:border-odp-borderStrong"
           >
             <p className="text-xs font-medium text-gray-700 dark:text-odp-fg mb-2">
-              Export PDF 페이지 나누기
+              Export PDF 미리보기
             </p>
             <p className="text-xs text-gray-600 dark:text-odp-muted mb-3">
-              인쇄 미리보기를 열 때의 기본 방식입니다. 기본값은 흐름 보기이며 Paged.js를 쓰지 않습니다.
+              인쇄 미리보기는 흐름 보기만 사용합니다. PDF 저장은 데스크톱에서 WebView silent PDF를 쓰고, 실패 시 인쇄 대화상자로 폴백합니다.
             </p>
             <RadioGroup.Root
               className="space-y-2 text-xs text-gray-700 dark:text-odp-fg mb-4"
               value={exportPdfPaginationMode}
               onValueChange={(next) => {
-                if (next !== 'flow' && next !== 'pagedjs') return;
+                if (next !== 'flow') return;
                 setExportPdfPaginationModeState(next);
                 saveExportPdfPaginationMode(next);
               }}
-              aria-label="Export PDF 페이지 나누기"
+              aria-label="Export PDF 미리보기"
             >
               {EXPORT_PDF_PAGINATION_MODE_OPTIONS.map((opt) => (
                 <label key={opt.value} className="flex items-start gap-2 cursor-pointer">

@@ -1,14 +1,13 @@
 /**
  * Export PDF pagination mode (localStorage).
- * `flow` skips paged.js and shows a continuous paper preview.
- * `pagedjs` runs the paged.js Previewer.
+ * Product path is flow-only; `pagedjs` is kept only for legacy localStorage migration.
  */
 
 export type ExportPdfPaginationMode = 'flow' | 'pagedjs';
 
 const LOCAL_STORAGE_KEY = 's3haim_export_pdf_pagination_mode';
 
-/** Default: continuous preview, no paged.js. */
+/** Default / only supported preview mode. */
 export const EXPORT_PDF_PAGINATION_MODE_DEFAULT: ExportPdfPaginationMode = 'flow';
 
 /** Fired on `window` when the preference changes (same tab). */
@@ -22,6 +21,7 @@ export type ExportPdfPaginationModeOption = {
   description: string;
 };
 
+/** UI options — flow only (paged.js removed from the product path). */
 export const EXPORT_PDF_PAGINATION_MODE_OPTIONS: readonly ExportPdfPaginationModeOption[] =
   [
     {
@@ -29,14 +29,7 @@ export const EXPORT_PDF_PAGINATION_MODE_OPTIONS: readonly ExportPdfPaginationMod
       label: '흐름 보기',
       shortLabel: '흐름',
       description:
-        'Paged.js 없이 문서 흐름으로 봅니다. 인쇄는 브라우저 페이지 나누기를 사용합니다. 기본값입니다.',
-    },
-    {
-      value: 'pagedjs',
-      label: 'Paged.js',
-      shortLabel: 'Paged.js',
-      description:
-        'Paged.js로 용지 크기에 맞춰 페이지를 나눈 미리보기를 만듭니다. 쪽번호 크롬은 이 모드에서 보입니다.',
+        '문서 흐름으로 미리보고, PDF 저장은 WebView silent print(또는 인쇄 대화상자)를 사용합니다.',
     },
   ] as const;
 
@@ -50,7 +43,8 @@ export function loadExportPdfPaginationMode(): ExportPdfPaginationMode {
   if (typeof window === 'undefined') return EXPORT_PDF_PAGINATION_MODE_DEFAULT;
   try {
     const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (isExportPdfPaginationMode(raw)) return raw;
+    if (raw === 'flow') return 'flow';
+    // Legacy `pagedjs` (and anything else) → flow.
     if (raw != null) {
       window.localStorage.setItem(
         LOCAL_STORAGE_KEY,
@@ -65,12 +59,13 @@ export function loadExportPdfPaginationMode(): ExportPdfPaginationMode {
 
 export function saveExportPdfPaginationMode(mode: ExportPdfPaginationMode): void {
   if (typeof window === 'undefined') return;
-  if (!isExportPdfPaginationMode(mode)) return;
+  const next = mode === 'pagedjs' ? 'flow' : mode;
+  if (!isExportPdfPaginationMode(next) || next !== 'flow') return;
   try {
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, mode);
+    window.localStorage.setItem(LOCAL_STORAGE_KEY, 'flow');
     window.dispatchEvent(
       new CustomEvent(EXPORT_PDF_PAGINATION_MODE_CHANGED_EVENT, {
-        detail: { mode },
+        detail: { mode: 'flow' },
       }),
     );
   } catch {

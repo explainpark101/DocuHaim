@@ -1306,14 +1306,19 @@ dependencies = [
 
 [[package]]
 name = "docuhaim"
-version = "2.5.6"
+version = "2.6.0"
 dependencies = [
+ "block2",
  "flate2",
  "font-kit",
  "getrandom 0.3.4",
+ "gtk",
  "jni 0.21.1",
  "ld-lucivy",
  "lucivy-core",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
  "rayon",
  "reqwest 0.12.28",
  "rust-argon2 2.1.0",
@@ -1335,6 +1340,9 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-upload",
  "url",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3785,6 +3793,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-javascript-core"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a1e6550c4caed348956ce3370c9ffeca70bb1dbed4fa96112e7c6170e074586"
+dependencies = [
+ "objc2",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-local-authentication"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3876,6 +3894,8 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-foundation",
+ "objc2-javascript-core",
+ "objc2-security",
 ]
 
 [[package]]

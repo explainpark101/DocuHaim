@@ -1265,48 +1265,25 @@ export function isExportPdfPaginationModeCommandId(
 }
 
 export function exportPdfPaginationModeFromCommandId(
-  id: ExportPdfPaginationModeCommandId,
+  _id: ExportPdfPaginationModeCommandId,
 ): ExportPdfPaginationMode {
-  if (id === 'settings-export-pdf-pagination-pagedjs') return 'pagedjs';
   return 'flow';
 }
 
-/** Situational: only the mode other than the current preference. */
+/** Pagination is flow-only; no situational switch commands. */
 export function getExportPdfPaginationModeCommands(): Array<{
   id: ExportPdfPaginationModeCommandId;
   title: string;
   description: string;
   keywords: string[];
 }> {
-  const current = loadExportPdfPaginationMode();
-  return EXPORT_PDF_PAGINATION_MODE_OPTIONS.filter((opt) => opt.value !== current).map(
-    (opt) => ({
-      id: EXPORT_PDF_PAGINATION_MODE_COMMAND_BY_MODE[opt.value],
-      title: `Export PDF 페이지 나누기: ${opt.label}`,
-      description: opt.description,
-      keywords: [
-        'export pdf',
-        'export-pdf',
-        'pdf',
-        '인쇄',
-        'print',
-        '페이지',
-        'pagination',
-        'paged',
-        'pagedjs',
-        '흐름',
-        'flow',
-        opt.value,
-        opt.label,
-      ],
-    }),
-  );
+  return [];
 }
 
 export function applyExportPdfPaginationModeCommand(
-  id: ExportPdfPaginationModeCommandId,
+  _id: ExportPdfPaginationModeCommandId,
 ): void {
-  saveExportPdfPaginationMode(exportPdfPaginationModeFromCommandId(id));
+  saveExportPdfPaginationMode('flow');
 }
 
 export type EditorImageAlignCommandId =

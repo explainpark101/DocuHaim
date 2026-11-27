@@ -264,6 +264,7 @@ export default function ExportPDFPage(props: ExportPDFPageProps) {
       setPreviewValue={doc.setPreviewValue}
       handleSave={doc.handleSave}
       handleExport={layout.handleExport}
+      isExportingPdf={layout.isExportingPdf}
       isSaving={doc.isSaving}
       isDirty={doc.isDirty}
       currentFile={doc.currentFile}

@@ -1,6 +1,9 @@
 /**
  * Mount CoverSlide into md-editor-rt preview note-cover hosts.
  * Auto-loads when the cover is enabled; re-hydrate when preview DOM is recreated.
+ *
+ * HaimEditor uses TipTap ReactNodeViewRenderer instead — do not nest createRoot
+ * inside ProseMirror-owned DOM (removeChild NotFoundError).
  */
 import { createRoot, type Root } from 'react-dom/client';
 import { createElement } from 'react';
@@ -19,15 +22,22 @@ export type HydrateNoteCoverOptions = {
 };
 
 const roots = new WeakMap<Element, Root>();
+/** Strong refs so we can unmount hosts TipTap/md-editor already detached. */
+const activeHosts = new Set<Element>();
 
 const FALLBACK_LOAD = '표지 불러오는 중…';
 const FALLBACK_EMPTY = '표지';
 
 function unmountHost(mountEl: Element): void {
   const root = roots.get(mountEl);
+  activeHosts.delete(mountEl);
   if (!root) return;
-  root.unmount();
   roots.delete(mountEl);
+  try {
+    root.unmount();
+  } catch {
+    // Host may already have been cleared by md-editor-rt / ProseMirror.
+  }
 }
 
 function setFallbackText(
@@ -101,17 +111,27 @@ function renderIntoHost(
   cover: NoteCover,
   getPresignedUrl: GetPresignedUrl,
 ): void {
+  if (!mountEl.isConnected) return;
   let root = roots.get(mountEl);
   if (!root) {
     root = createRoot(mountEl);
     roots.set(mountEl, root);
   }
+  activeHosts.add(mountEl);
   root.render(
     createElement(NoteCoverPreviewMount, {
       cover,
       getPresignedUrl: getPresignedUrl ?? undefined,
     }),
   );
+}
+
+function sweepDetachedHosts(liveHosts: Set<Element>): void {
+  for (const prev of [...activeHosts]) {
+    if (!liveHosts.has(prev) || !prev.isConnected) {
+      unmountHost(prev);
+    }
+  }
 }
 
 /**
@@ -132,7 +152,9 @@ export function hydrateNoteCoverPreviewsInRoot(
   const { cover } = parseNoteCover(markdown ?? '');
   const hosts = Array.from(
     (root as ParentNode).querySelectorAll('[data-note-cover-mount]'),
-  );
+  ).filter((host) => host.isConnected);
+  const liveHosts = new Set(hosts);
+  sweepDetachedHosts(liveHosts);
 
   if (!cover?.enabled) {
     for (const host of hosts) {
@@ -166,6 +188,8 @@ export function teardownNoteCoverPreviewsInRoot(
   root: ParentNode | null | undefined,
 ): void {
   if (!root || typeof (root as ParentNode).querySelectorAll !== 'function') {
+    // Still sweep anything we tracked that is now detached.
+    sweepDetachedHosts(new Set());
     return;
   }
   const hosts = Array.from(
@@ -174,4 +198,5 @@ export function teardownNoteCoverPreviewsInRoot(
   for (const host of hosts) {
     unmountHost(host);
   }
+  sweepDetachedHosts(new Set());
 }

@@ -79,6 +79,12 @@ export type CreateHaimExtensionsOptions = {
   isSourceLineEnabled?: () => boolean;
   /** Typography input-rule enables (live-updatable via setHaimTypographyRules). */
   typographyRules?: HaimTypographyRules;
+  /** Vault markdown (or meta prefix) for note-cover JSON in the node view. */
+  getNoteCoverMarkdown?: () => string;
+  /** Presigned URL resolver for cover background / image layers. */
+  getNoteCoverPresignedUrl?:
+    | ((path: string) => Promise<string | null>)
+    | null;
 };
 
 /**
@@ -186,7 +192,17 @@ export function createHaimExtensions(
     WikiImage,
     Figcaption,
     WikiFigure,
-    ...(isNote ? [NoteCover] : []),
+    ...(isNote
+      ? [
+          NoteCover.configure({
+            getMarkdown:
+              options?.getNoteCoverMarkdown ??
+              options?.getMetaPrefix ??
+              (() => ''),
+            getPresignedUrl: options?.getNoteCoverPresignedUrl ?? null,
+          }),
+        ]
+      : []),
     RawMarkdownBlock,
     DeepHeading,
     MathBlock,

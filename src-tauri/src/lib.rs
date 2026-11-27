@@ -3,6 +3,8 @@ mod as_index;
 mod android_native;
 #[cfg(desktop)]
 mod desktop_menu;
+#[cfg(desktop)]
+mod export_pdf;
 mod stronghold_kdf;
 mod telegram_portal;
 mod system_fonts;
@@ -534,6 +536,7 @@ pub fn run() {
                 exit_app,
                 system_fonts::list_system_font_families,
                 desktop_menu::sync_desktop_menu_ui,
+                export_pdf::export_webview_pdf,
                 as_index::commands::as_index_open,
                 as_index::commands::as_index_open_from_file,
                 as_index::commands::as_index_open_from_directory,

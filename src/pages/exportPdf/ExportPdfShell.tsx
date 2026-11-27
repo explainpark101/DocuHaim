@@ -15,7 +15,6 @@ import PrintFontOptionsModal from '@/components/PrintFontOptionsModal';
 import PrintChromeModal from '@/components/print/PrintChromeModal';
 import ExportPdfToolsDock from '@/components/print/ExportPdfToolsDock';
 import PrintImageMaxSizeControls from '@/components/print/PrintImageMaxSizeControls';
-import ExportPdfPaginationModeControl from '@/components/print/ExportPdfPaginationModeControl';
 import PrintPageSizeSelect from '@/components/print/PrintPageSizeSelect';
 import PrintPreviewZoomControls from '@/components/print/PrintPreviewZoomControls';
 import PrintVisiblePageBadge from '@/components/print/PrintVisiblePageBadge';
@@ -90,7 +89,8 @@ export type ExportPdfShellProps = {
   currentFileRef: RefObject<ExportPdfDocumentFile>;
   setPreviewValue: (value: string | ((prev: string) => string)) => void;
   handleSave: () => Promise<boolean>;
-  handleExport: () => void;
+  handleExport: () => void | Promise<void>;
+  isExportingPdf?: boolean;
   isSaving: boolean;
   isDirty: boolean;
   currentFile: ExportPdfDocumentFile;
@@ -180,6 +180,7 @@ export function ExportPdfShell({
   setPreviewValue,
   handleSave,
   handleExport,
+  isExportingPdf = false,
   isSaving,
   isDirty,
   currentFile,
@@ -218,8 +219,8 @@ export function ExportPdfShell({
   coverPageRef,
   hasEnabledCover,
   bodyPageCount,
-  paginationMode,
-  onPaginationModeChange,
+  paginationMode: _paginationMode,
+  onPaginationModeChange: _onPaginationModeChange,
   stageVisiblePages,
   previewContent,
   coverSidebar,
@@ -353,9 +354,7 @@ export function ExportPdfShell({
               PDF로 내보내기
             </h2>
             <p className="text-xs text-gray-500 dark:text-odp-fg/70 truncate max-w-full">
-              {paginationMode === 'flow'
-                ? `흐름 보기 · 약 ${totalPageCount} p.`
-                : `Paged.js · 총 ${totalPageCount} p.`}
+              {`흐름 보기 · 약 ${totalPageCount} p.`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -395,11 +394,13 @@ export function ExportPdfShell({
               type="button"
               className="md-editor-btn inline-flex items-center gap-1.5"
               data-print-toolbar="export"
-              onClick={handleExport}
-              aria-label="내보내기"
+              onClick={() => void handleExport()}
+              disabled={isExportingPdf}
+              aria-label="PDF로 저장"
+              title="PDF로 저장"
             >
               <Printer size={16} />
-              내보내기
+              {isExportingPdf ? 'PDF 저장 중…' : 'PDF로 저장'}
             </button>
           </div>
         </div>
@@ -421,10 +422,6 @@ export function ExportPdfShell({
               <LayoutTemplate size={16} />
               {parsedCover ? '표지 편집' : '표지 추가'}
             </button>
-            <ExportPdfPaginationModeControl
-              value={paginationMode}
-              onChange={onPaginationModeChange}
-            />
             <PrintPageSizeSelect
               value={printLayout.pageSizeId}
               onValueChange={(pageSizeId) => updatePrintLayout({ pageSizeId })}

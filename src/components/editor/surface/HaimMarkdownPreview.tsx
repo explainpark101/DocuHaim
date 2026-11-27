@@ -51,6 +51,8 @@ export default function HaimMarkdownPreview({
 }: HaimMarkdownPreviewProps) {
   const markdown = String(value ?? modelValue ?? '');
   const metaPrefixRef = useRef('');
+  const markdownRef = useRef(markdown);
+  markdownRef.current = markdown;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const isDark = theme === 'dark';
 
@@ -59,11 +61,17 @@ export default function HaimMarkdownPreview({
       createHaimExtensions({
         placeholder: '',
         profile: 'note',
+        getMetaPrefix: () => metaPrefixRef.current,
+        getNoteCoverMarkdown: () =>
+          metaPrefixRef.current || markdownRef.current || '',
       }),
     [],
   );
 
   const initial = useMemo(() => markdownToEditorContent(markdown), []);
+  if (!metaPrefixRef.current) {
+    metaPrefixRef.current = initial.prefix;
+  }
 
   const editor = useEditor(
     {
@@ -92,8 +100,16 @@ export default function HaimMarkdownPreview({
   useEffect(() => {
     if (!editor) return;
     setEditorMarkdown(editor, markdown, metaPrefixRef, { emitUpdate: false });
+    const storage = (
+      editor.storage as { noteCover?: { revision: number } }
+    ).noteCover;
+    if (storage) storage.revision += 1;
+    try {
+      editor.view.dispatch(editor.state.tr.setMeta('noteCoverMeta', Date.now()));
+    } catch {
+      // view may not be ready
+    }
   }, [editor, markdown]);
-
   useEffect(() => {
     if (!editor) return;
     editor.view.dom.classList.toggle('haim-editor--dark', isDark);

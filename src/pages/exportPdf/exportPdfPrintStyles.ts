@@ -907,6 +907,35 @@ export const printFontStyles = `
       margin: 0 !important;
       padding: 0 !important;
       position: static !important;
+      /* Prevent Chromium print shrink-to-fit when one wide table/mermaid overflows. */
+      overflow-x: clip !important;
+    }
+    .export-pdf-flow-paper table,
+    .export-pdf-flow-paper .md-editor-preview table,
+    .export-pdf-flow-paper .haim-editor-content table {
+      max-width: 100% !important;
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+    .export-pdf-flow-paper tr,
+    .export-pdf-flow-paper thead,
+    .export-pdf-flow-paper tbody {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .export-pdf-flow-paper .haim-mermaid-block,
+    .export-pdf-flow-paper .md-editor-mermaid,
+    .export-pdf-flow-paper pre,
+    .export-pdf-flow-paper .haim-code-block {
+      max-width: 100% !important;
+      overflow-x: clip !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .export-pdf-flow-paper .haim-mermaid-block__chart svg,
+    .export-pdf-flow-paper .md-editor-mermaid svg {
+      max-width: 100% !important;
+      height: auto !important;
     }
     .export-pdf-flow-paper .md-pgbr {
       break-after: page !important;

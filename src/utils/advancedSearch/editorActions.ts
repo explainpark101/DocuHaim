@@ -379,15 +379,15 @@ export const EDITOR_ACTION_COMMANDS: readonly EditorActionCommandDef[] = [
   },
   {
     id: 'editor-export-pdf',
-    title: 'PDF 내보내기 · 흐름 보기',
-    description: 'Paged.js 없이 인쇄 페이지를 엽니다',
-    keywords: ['export', 'pdf', '인쇄', 'print', '내보내기', '흐름', 'flow', 'pagedjs'],
+    title: 'PDF로 내보내기',
+    description: '인쇄 미리보기를 열고 PDF로 저장합니다',
+    keywords: ['export', 'pdf', '인쇄', 'print', '내보내기', '흐름', 'flow', '저장'],
   },
   {
     id: 'editor-export-pdf-pagedjs',
-    title: 'PDF 내보내기 · Paged.js',
-    description: 'Paged.js 페이지 나누기로 인쇄 페이지를 엽니다',
-    keywords: ['export', 'pdf', '인쇄', 'print', '내보내기', 'paged', 'pagedjs', '페이지 나누기'],
+    title: 'PDF로 내보내기',
+    description: '인쇄 미리보기를 엽니다 (흐름 보기)',
+    keywords: ['export', 'pdf', '인쇄', 'print', '내보내기'],
   },
   {
     id: 'editor-pgbr',

@@ -748,7 +748,7 @@ export default function MarkdownEditor({
     };
     handlers['editor-llm-assist'] = () => activateLlmAssistOrCaptureSelection(llmAssist);
     handlers['editor-export-pdf'] = () => openExport({ paginationMode: 'flow' });
-    handlers['editor-export-pdf-pagedjs'] = () => openExport({ paginationMode: 'pagedjs' });
+    handlers['editor-export-pdf-pagedjs'] = () => openExport({ paginationMode: 'flow' });
     handlers['editor-pgbr'] = () => {
       restoreSelectionIfNeeded();
       insertPgbr();
@@ -1124,18 +1124,30 @@ export default function MarkdownEditor({
   useLazyMermaidRender(containerRef, { layoutKey: theme, enabled: isSurfaceLive });
 
   // Auto-mount note-cover CoverSlide in preview; re-run when preview DOM settles/recreates.
+  // Teardown on every cleanup so md-editor-rt DOM replace cannot leave orphan createRoots
+  // (orphan roots cause removeChild NotFoundError when CoverSlide updates).
   useEffect(() => {
     if (!isSurfaceLive) return undefined;
     const root = containerRef.current;
     if (!root || !value) return undefined;
 
     let rafId = 0;
+    let hydrating = false;
     const runCoverHydration = () => {
-      hydrateNoteCoverPreviewsInRoot(root, value, onResolveWikiImageUrl, {
-        load: true,
-      });
+      if (hydrating) return;
+      hydrating = true;
+      try {
+        hydrateNoteCoverPreviewsInRoot(root, value, onResolveWikiImageUrl, {
+          load: true,
+        });
+      } finally {
+        queueMicrotask(() => {
+          hydrating = false;
+        });
+      }
     };
     const scheduleIfNeeded = () => {
+      if (hydrating) return;
       const hosts = root.querySelectorAll('[data-note-cover-mount]');
       if (!hosts.length) return;
       const needs =
@@ -1166,15 +1178,9 @@ export default function MarkdownEditor({
       if (rafId) window.cancelAnimationFrame(rafId);
       timers.forEach((t) => clearTimeout(t));
       mutationObserver?.disconnect();
-    };
-  }, [value, onResolveWikiImageUrl, currentFile?.id, isSurfaceLive]);
-
-  useEffect(() => {
-    const root = containerRef.current;
-    return () => {
       teardownNoteCoverPreviewsInRoot(root);
     };
-  }, []);
+  }, [value, onResolveWikiImageUrl, currentFile?.id, isSurfaceLive]);
 
   // Persist / restore note-cover fold per document (IndexedDB).
   useEffect(() => {

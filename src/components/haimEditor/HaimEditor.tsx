@@ -137,10 +137,6 @@ import { TableEditModal } from '@/components/haimTable/TableEditModal';
 import { PreviewTableContextMenu } from '@/components/haimTable/PreviewTableContextMenu';
 import { HaimTableBoxResizeLayer } from '@/components/haimTable/HaimTableBoxResizeLayer';
 import { useWikiImageHydration } from '@/hooks/useWikiImageHydration';
-import {
-  hydrateNoteCoverPreviewsInRoot,
-  teardownNoteCoverPreviewsInRoot,
-} from '@/utils/noteCover/hydrateNoteCoverPreview';
 import { collectClipboardImageFiles } from '@/utils/clipboardImageFiles';
 import { useBase64ImageFold } from '@/hooks/useBase64ImageFold';
 import { getNoteCoverFoldKeyFromFile } from '@/utils/noteCover/noteCoverFoldStateDb';
@@ -449,6 +445,10 @@ export default function HaimEditor({
     return resolveHaimTypographyRules(globalTypography, overrides);
   }, [globalTypography, docTypographyKey]);
 
+  const resolveWikiUrlRef = useRef<
+    ((path: string) => Promise<string | null>) | null
+  >(null);
+
   const extensions = useMemo(
     () =>
       createHaimExtensions({
@@ -457,6 +457,12 @@ export default function HaimEditor({
         getMetaPrefix: () => metaPrefixRef.current,
         isSourceLineEnabled: () => sourceLineEnabledRef.current,
         typographyRules: resolvedTypography,
+        getNoteCoverMarkdown: () =>
+          metaPrefixRef.current || valueRef.current || '',
+        getNoteCoverPresignedUrl: (path: string) => {
+          const resolve = resolveWikiUrlRef.current;
+          return resolve ? resolve(path) : Promise.resolve(null);
+        },
       }),
     // Typography updates apply via setHaimTypographyRules (no editor remount).
     // eslint-disable-next-line react-hooks/exhaustive-deps -- previewOnly only
@@ -475,6 +481,10 @@ export default function HaimEditor({
     editorSeedRef.current = markdownToEditorContent(incomingSeed);
   }
   const initial = editorSeedRef.current ?? markdownToEditorContent('');
+  // Seed meta before TipTap mounts so noteCover node view can parse cover JSON.
+  if (!editorSeedLockedRef.current) {
+    metaPrefixRef.current = initial.prefix;
+  }
 
   const editor = useEditor(
     {
@@ -761,6 +771,7 @@ export default function HaimEditor({
     },
     [onResolveWikiImageUrl],
   );
+  resolveWikiUrlRef.current = resolveWikiUrl;
 
   useWikiImageHydration(
     wysiwygScrollRef,
@@ -775,38 +786,19 @@ export default function HaimEditor({
     },
   );
 
+  // Refresh note-cover node views when vault meta (cover JSON) changes.
   useEffect(() => {
-    if (!showWysiwyg || !isSurfaceLive) return undefined;
-    const root = wysiwygScrollRef.current;
-    if (!root) return undefined;
-    let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      hydrateNoteCoverPreviewsInRoot(root, value || '', resolveWikiUrl, {
-        load: true,
-      });
-    };
-    const delays = [0, 100, 350, 700];
-    const timers = delays.map((d) => setTimeout(run, d));
-    const mo =
-      typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => run())
-        : null;
-    mo?.observe(root, { childList: true, subtree: true });
-    return () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-      mo?.disconnect();
-      teardownNoteCoverPreviewsInRoot(root);
-    };
-  }, [
-    value,
-    showWysiwyg,
-    isSurfaceLive,
-    resolveWikiUrl,
-    currentFile?.id,
-    editor,
-  ]);
+    if (!editor || editor.isDestroyed) return;
+    const storage = (
+      editor.storage as { noteCover?: { revision: number } }
+    ).noteCover;
+    if (storage) storage.revision += 1;
+    try {
+      editor.view.dispatch(editor.state.tr.setMeta('noteCoverMeta', Date.now()));
+    } catch {
+      // Editor view may not be ready yet.
+    }
+  }, [value, editor]);
 
   useEffect(() => {
     const root = wysiwygScrollRef.current;
@@ -1673,7 +1665,7 @@ export default function HaimEditor({
       },
       'editor-export-pdf-pagedjs': () => {
         flush();
-        navigateToExportPdf({ paginationMode: 'pagedjs' });
+        navigateToExportPdf({ paginationMode: 'flow' });
       },
       'editor-convert-all-images-to-wiki': () => {
         onRequestConvertAllImagesToWiki?.();

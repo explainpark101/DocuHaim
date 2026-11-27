@@ -1,17 +1,44 @@
 import { Node, mergeAttributes } from '@tiptap/core';
+import { ReactNodeViewRenderer } from '@tiptap/react';
 import { buildNoteCoverPlaceholderHtml } from '@/utils/noteCoverPlaceholderMarkdownIt';
+import NoteCoverView from '@/components/haimEditor/extensions/NoteCoverView';
+
+export type NoteCoverGetPresignedUrl = (
+  path: string,
+) => Promise<string | null>;
+
+export type NoteCoverOptions = {
+  /** Full vault markdown or meta prefix (leading `<!-- note-cover -->`). */
+  getMarkdown?: () => string;
+  getPresignedUrl?: NoteCoverGetPresignedUrl | null;
+};
 
 /**
  * Leading `<!-- note-cover … -->` preview host in WYSIWYG.
  * Vault comment stays in metaPrefix; this node is display-only (empty markdown).
+ * Cover UI is a TipTap React node view (not a nested createRoot in PM DOM).
  * @see docs/custom-markdown/note-cover.md
  */
-export const NoteCover = Node.create({
+export const NoteCover = Node.create<NoteCoverOptions>({
   name: 'noteCover',
   group: 'block',
   atom: true,
   selectable: true,
   draggable: false,
+
+  addOptions() {
+    return {
+      getMarkdown: () => '',
+      getPresignedUrl: null,
+    };
+  },
+
+  addStorage() {
+    return {
+      /** Bumped when vault meta may have new cover JSON without body churn. */
+      revision: 0,
+    };
+  },
 
   parseHTML() {
     return [
@@ -23,7 +50,7 @@ export const NoteCover = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    // TipTap needs a node array; expand placeholder DOM tree.
+    // Fallback DOM when node views are unavailable (export / non-React paths).
     return [
       'div',
       mergeAttributes(HTMLAttributes, {
@@ -52,6 +79,10 @@ export const NoteCover = Node.create({
         ],
       ],
     ];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(NoteCoverView);
   },
 
   // Cover JSON lives in leading meta comment — do not emit into body.

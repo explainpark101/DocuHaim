@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAlertModal } from '@/contexts/AlertModalContext';
 import { useLazyMermaidRender } from '@/hooks/useLazyMermaidRender';
 import { usePrintImageAspectFit } from '@/hooks/usePrintImageAspectFit';
@@ -34,12 +34,15 @@ import {
   loadPrintFontsFromStorage,
   PRINT_SETTINGS_STORE_CHANGED_EVENT,
 } from '@/utils/printSettingsStore';
-import { exportPdfLoadDebug } from '@/pages/exportPdf/exportPdfLoadDebug';
 import type { ExportPdfCoverState } from '@/pages/exportPdf/hooks/useExportPdfCover';
 import type { ExportPdfDocumentState } from '@/pages/exportPdf/hooks/useExportPdfDocument';
-import { usePagedJsPreview } from '@/pages/exportPdf/hooks/usePagedJsPreview';
 import type { ExportPdfPreviewRefs } from '@/pages/exportPdf/hooks/useExportPdfPreviewRefs';
-import { mountExportPdfBrowserPrintPrep, prepareExportPdfBrowserPrint } from '@/utils/exportPdf/prepareExportPdfBrowserPrint';
+import { mountExportPdfBrowserPrintPrep } from '@/utils/exportPdf/prepareExportPdfBrowserPrint';
+import {
+  canExportWebviewPdf,
+  exportWebviewPdf,
+  fallbackBrowserPrint,
+} from '@/utils/exportPdf/exportWebviewPdf';
 import {
   EXPORT_PDF_PREVIEW_ENGINE_CHANGED_EVENT,
   loadExportPdfPreviewEngine,
@@ -50,9 +53,7 @@ import {
   loadEditorType,
 } from '@/utils/editorTypeSettings';
 import { resolvePreviewEngine } from '@/utils/previewEngine';
-import { PRINT_BODY_PAGE_ATTR } from '@/utils/print/printBodyPage';
 import {
-  EXPORT_PDF_PAGINATION_MODE_CHANGED_EVENT,
   loadExportPdfPaginationMode,
   saveExportPdfPaginationMode,
   type ExportPdfPaginationMode,
@@ -71,7 +72,6 @@ type UseExportPdfPrintLayoutArgs = Pick<
     refs: Pick<
       ExportPdfPreviewRefs,
       | 'paperContentRef'
-      | 'pagesHostRef'
       | 'imageMaxProbeRef'
       | 'previewContainerRef'
       | 'previewPanRoot'
@@ -92,9 +92,7 @@ export function useExportPdfPrintLayout({
   printLayoutRef,
 }: UseExportPdfPrintLayoutArgs) {
   const { showAlert } = useAlertModal();
-  const pagedErrorAlertSigRef = useRef('');
-  const { paperContentRef, pagesHostRef, imageMaxProbeRef, previewContainerRef, previewPanRoot } =
-    refs;
+  const { paperContentRef, imageMaxProbeRef, previewContainerRef, previewPanRoot } = refs;
 
   const [fonts, setFonts] = useState(() => ({ ...DEFAULT_PRINT_FONTS }));
   const [printLayout, setPrintLayout] = useState<PrintPageLayout>(() => {
@@ -121,28 +119,27 @@ export function useExportPdfPrintLayout({
   const [previewEngine, setPreviewEngine] = useState<ExportPdfPreviewEngineId>(() =>
     loadExportPdfPreviewEngine(),
   );
-  const [paginationMode, setPaginationModeState] = useState<ExportPdfPaginationMode>(() =>
-    loadExportPdfPaginationMode(),
-  );
+  // Product path is flow-only (paged.js removed). Keep the type for settings migration.
+  const paginationMode: ExportPdfPaginationMode = 'flow';
   const [flowPageCount, setFlowPageCount] = useState(1);
   const [editorTypeForPreview, setEditorTypeForPreview] = useState(() => loadEditorType());
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   useEffect(() => {
+    // Migrate legacy `pagedjs` preference → flow.
+    if (loadExportPdfPaginationMode() !== 'flow') {
+      saveExportPdfPaginationMode('flow');
+    }
     const syncEngine = () => setPreviewEngine(loadExportPdfPreviewEngine());
-    const syncPagination = () => setPaginationModeState(loadExportPdfPaginationMode());
     const syncEditor = () => setEditorTypeForPreview(loadEditorType());
     window.addEventListener(EXPORT_PDF_PREVIEW_ENGINE_CHANGED_EVENT, syncEngine);
-    window.addEventListener(EXPORT_PDF_PAGINATION_MODE_CHANGED_EVENT, syncPagination);
     window.addEventListener(EDITOR_TYPE_CHANGED_EVENT, syncEditor);
     window.addEventListener('storage', syncEngine);
-    window.addEventListener('storage', syncPagination);
     window.addEventListener('storage', syncEditor);
     return () => {
       window.removeEventListener(EXPORT_PDF_PREVIEW_ENGINE_CHANGED_EVENT, syncEngine);
-      window.removeEventListener(EXPORT_PDF_PAGINATION_MODE_CHANGED_EVENT, syncPagination);
       window.removeEventListener(EDITOR_TYPE_CHANGED_EVENT, syncEditor);
       window.removeEventListener('storage', syncEngine);
-      window.removeEventListener('storage', syncPagination);
       window.removeEventListener('storage', syncEditor);
     };
   }, []);
@@ -169,21 +166,9 @@ export function useExportPdfPrintLayout({
   const printPageInnerPx = getPrintPageInnerSizePx(printLayout.pageSizeId, pageMargins);
   const effectivePageInnerHeightPx =
     pageInnerHeightPx > 1 ? pageInnerHeightPx : printPageInnerPx.heightPx;
-  const pagedSourceKey = `${printLayoutKey}|${fontLayoutKey}|${previewValue}|${effectivePageInnerHeightPx}|engine:${previewEngine}|resolved:${resolvedPreviewEngine}|pagination:${paginationMode}`;
-  const pagedPreview = usePagedJsPreview({
-    sourceRef: paperContentRef,
-    outputRef: pagesHostRef,
-    layoutKey: pagedSourceKey,
-    pageSizeId: printLayout.pageSizeId,
-    marginMm: pageMargins,
-    bodyLineHeight: fonts.bodyLineHeight || DEFAULT_PRINT_FONTS.bodyLineHeight,
-    headingLineHeight: fonts.headingLineHeight || DEFAULT_PRINT_FONTS.headingLineHeight,
-    baseFontSizePx: fonts.baseFontSizePx || DEFAULT_PRINT_FONTS.baseFontSizePx,
-    enabled: paginationMode === 'pagedjs',
-  });
+  const pagedSourceKey = `${printLayoutKey}|${fontLayoutKey}|${previewValue}|${effectivePageInnerHeightPx}|engine:${previewEngine}|resolved:${resolvedPreviewEngine}|pagination:flow`;
 
   useEffect(() => {
-    if (paginationMode !== 'flow') return undefined;
     let observer: ResizeObserver | null = null;
     let timer = 0;
     let stopped = false;
@@ -211,44 +196,17 @@ export function useExportPdfPrintLayout({
       window.clearTimeout(timer);
       observer?.disconnect();
     };
-  }, [effectivePageInnerHeightPx, paginationMode, paperContentRef, previewValue]);
+  }, [effectivePageInnerHeightPx, paperContentRef, previewValue]);
 
-  const bodyPageCount = paginationMode === 'flow' ? flowPageCount : pagedPreview.pageCount;
-  const packLayoutKey =
-    paginationMode === 'flow'
-      ? `flow|${pagedSourceKey}|${flowPageCount}`
-      : pagedPreview.packLayoutKey;
-  const pagedStatus = paginationMode === 'flow' ? 'idle' : pagedPreview.status;
-  const pagedErrorMessage = paginationMode === 'flow' ? null : pagedPreview.errorMessage;
-  const pagedHasPages = paginationMode === 'flow' ? true : pagedPreview.hasPages;
+  const bodyPageCount = flowPageCount;
+  const packLayoutKey = `flow|${pagedSourceKey}|${flowPageCount}`;
+  const pagedStatus = 'idle' as const;
+  const pagedErrorMessage: string | null = null;
+  const pagedHasPages = true;
 
-  const setPaginationMode = useCallback((mode: ExportPdfPaginationMode) => {
-    saveExportPdfPaginationMode(mode);
+  const setPaginationMode = useCallback((_mode: ExportPdfPaginationMode) => {
+    saveExportPdfPaginationMode('flow');
   }, []);
-
-  useEffect(() => {
-    if (pagedStatus !== 'error') {
-      pagedErrorAlertSigRef.current = '';
-      return;
-    }
-    const detail =
-      (pagedErrorMessage && pagedErrorMessage.trim()) ||
-      '페이지 미리보기를 만들지 못했습니다.';
-    const sig = `${pagedHasPages ? 'has-pages' : 'no-pages'}|${detail}`;
-    if (sig === pagedErrorAlertSigRef.current) return;
-    pagedErrorAlertSigRef.current = sig;
-    exportPdfLoadDebug('layout:paged-error-alert', {
-      detail,
-      pagedHasPages,
-    });
-    showAlert({
-      title: '미리보기 생성 실패',
-      message: pagedHasPages
-        ? `페이지 다시 나누기에 실패했습니다. 이전 미리보기는 그대로 두고 있습니다.\n\n${detail}`
-        : `인쇄 미리보기를 만들지 못했습니다.\n\n${detail}`,
-      confirmLabel: '확인',
-    });
-  }, [pagedErrorMessage, pagedHasPages, pagedStatus, showAlert]);
 
   useEffect(() => {
     const onStore = () => setPrintStoreEpoch(getPrintSettingsStoreEpoch());
@@ -380,26 +338,39 @@ export function useExportPdfPrintLayout({
     });
   }, [activeCover?.pageSizeId, coverEditMode, printLayout.pageSizeId]);
 
-  const handleExport = useCallback(() => {
+  const handleExport = useCallback(async () => {
     const pages = document.querySelector('[data-export-pdf-pages]');
-    if (!pages) return;
-    const hasPages =
-      pages.querySelector(`[${PRINT_BODY_PAGE_ATTR}]`) != null
-      || pages.querySelector('.pagedjs_page') != null
-      || pages.children.length > 0;
-    if (!hasPages) return;
+    if (!pages || pages.children.length === 0) return;
+    if (isExportingPdf) return;
 
-    const restore = prepareExportPdfBrowserPrint();
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      restore();
-    };
-    window.addEventListener('afterprint', finish, { once: true });
-    window.setTimeout(finish, 5000);
-    window.print();
-  }, []);
+    if (!canExportWebviewPdf()) {
+      fallbackBrowserPrint();
+      return;
+    }
+
+    setIsExportingPdf(true);
+    try {
+      const result = await exportWebviewPdf({
+        printLayout: printLayoutRef.current,
+        notePath: currentFile?.path ?? currentFile?.id ?? null,
+      });
+      if (result.ok) {
+        showAlert({
+          title: 'PDF 저장 완료',
+          message: `저장됨:\n${result.path}`,
+        });
+        return;
+      }
+      if (result.reason === 'cancelled') return;
+      // Unsupported or native failure → OS print dialog.
+      if (result.reason === 'error' && result.message) {
+        console.warn('[export-pdf] silent PDF failed, falling back to print', result.message);
+      }
+      fallbackBrowserPrint();
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }, [currentFile?.id, currentFile?.path, isExportingPdf, printLayoutRef, showAlert]);
 
   const fontStyleVars = {
     ...buildPrintLayoutCssVars(printLayout),
@@ -460,6 +431,7 @@ export function useExportPdfPrintLayout({
     handleStageZoomChange,
     updatePrintLayout,
     handleExport,
+    isExportingPdf,
     fontStyleVars,
     hasEnabledCover,
     previewEngine,
