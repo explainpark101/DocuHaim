@@ -260,6 +260,12 @@ html.desktop-app.llm-assist-popout-window #root {
   color-scheme: light;
 }
 
+/*
+ * Export PDF print / silent WebView PDF.
+ * `html.export-pdf-printing` is set by prepareExportPdfBrowserPrint (beforeprint + Tauri).
+ * Hide app chrome and unclip AppLayout/workspace overflow so the full document prints
+ * (not a viewport screenshot of the Export PDF tab).
+ */
 @media print {
   html {
     color-scheme: light !important;
@@ -288,6 +294,66 @@ html.desktop-app.llm-assist-popout-window #root {
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
+  }
+}
+
+html.export-pdf-printing,
+html.export-pdf-printing body,
+html.export-pdf-printing #root,
+html.export-pdf-printing.desktop-app,
+html.export-pdf-printing.desktop-app body,
+html.export-pdf-printing.desktop-app #root,
+html.export-pdf-printing.android-app #root,
+html.export-pdf-printing.android-app #root > *,
+html.export-pdf-printing [data-app-shell],
+html.export-pdf-printing [data-app-shell-main],
+html.export-pdf-printing [data-workspace-root],
+html.export-pdf-printing [data-workspace-pane-host],
+html.export-pdf-printing .export-pdf-layout,
+html.export-pdf-printing .export-pdf-page {
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+html.export-pdf-printing [data-app-shell],
+html.export-pdf-printing [data-app-shell-main],
+html.export-pdf-printing [data-workspace-root],
+html.export-pdf-printing [data-workspace-pane-host] {
+  position: static !important;
+  inset: auto !important;
+}
+
+html.export-pdf-printing .desktop-titlebar,
+html.export-pdf-printing [data-sidebar-root],
+html.export-pdf-printing [data-app-status-bar],
+html.export-pdf-printing .workspace-tab-bar__container {
+  display: none !important;
+}
+
+@media print {
+  .desktop-titlebar,
+  [data-sidebar-root],
+  [data-app-status-bar],
+  .workspace-tab-bar__container {
+    display: none !important;
+  }
+
+  [data-app-shell],
+  [data-app-shell-main],
+  [data-workspace-root],
+  [data-workspace-pane-host] {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    inset: auto !important;
+  }
+
+  html.android-app #root > * {
+    max-height: none !important;
   }
 }
 

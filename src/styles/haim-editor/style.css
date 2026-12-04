@@ -313,7 +313,7 @@ html[data-haim-prose-width-clamp='1']
 .haim-pgbr.is-selected,
 .md-pgbr.ProseMirror-selectednode {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-wiki-image-wrap {
@@ -384,13 +384,13 @@ html[data-haim-prose-width-clamp='1']
 
 .haim-wiki-image-wrap.is-selected .haim-wiki-image {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-stock-image-wrap.is-selected .haim-stock-image,
 .haim-stock-image-wrap.is-selected .haim-stock-image-fallback {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-stock-image-fallback {
@@ -500,7 +500,7 @@ html[data-haim-prose-width-clamp='1']
 
 .haim-raw-md.is-selected {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-raw-md__pre {
@@ -535,7 +535,7 @@ html[data-haim-prose-width-clamp='1']
 
 .haim-raw-md--haim-table.is-selected {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
   border-radius: 4px;
 }
 
@@ -552,7 +552,7 @@ html[data-haim-prose-width-clamp='1']
 
 .haim-raw-md--chat-saved-note.is-selected {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
   border-radius: 0.75rem;
 }
 
@@ -603,7 +603,7 @@ html[data-haim-prose-width-clamp='1']
 .haim-math-block.is-selected,
 .haim-math-inline.is-selected {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-math-block__toolbar {

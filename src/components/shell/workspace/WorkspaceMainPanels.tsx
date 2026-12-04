@@ -534,12 +534,14 @@ export default function WorkspaceMainPanels({
     if (opts?.exportPdf && isFileTab(tab)) {
       return (
         <Suspense fallback={<RouteSuspenseFallback />}>
-          <ExportPDFPage
-            documentValue={tab.editorContent}
-            documentFile={tab.currentFile as never}
-            hasNavigationSession
-            {...(opts.onExportPdfClose ? { onRequestClose: opts.onExportPdfClose } : {})}
-          />
+          <div className="export-pdf-layout flex h-full min-h-0 w-full flex-col overflow-hidden print:h-auto print:min-h-0 print:overflow-visible">
+            <ExportPDFPage
+              documentValue={tab.editorContent}
+              documentFile={tab.currentFile as never}
+              hasNavigationSession
+              {...(opts.onExportPdfClose ? { onRequestClose: opts.onExportPdfClose } : {})}
+            />
+          </div>
         </Suspense>
       );
     }
@@ -598,7 +600,8 @@ export default function WorkspaceMainPanels({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <WorkspaceTabHost>
           {isSettingsRoute ? (
-            <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               <SettingsVaultDropHost enabled {...(vaultDropProps as any)}>
                 <Suspense fallback={<RouteSuspenseFallback />}>
@@ -608,27 +611,31 @@ export default function WorkspaceMainPanels({
               </SettingsVaultDropHost>
             </div>
           ) : isChatRoute ? (
-            <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
               <Suspense fallback={<RouteSuspenseFallback />}>
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                 <ChatWithMyselfPane {...(chatPaneProps as any)} isActive />
               </Suspense>
             </div>
           ) : isTelegramRoute && isTelegramTabVisible() ? (
-            <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
               <Suspense fallback={<RouteSuspenseFallback />}>
                 <TelegramPane {...telegramPaneProps} isActive />
               </Suspense>
             </div>
           ) : isContentSearchRoute ? (
-            <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
               <Suspense fallback={<RouteSuspenseFallback />}>
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                 <ContentSearchPage {...(contentSearchPaneProps as any)} isActive />
               </Suspense>
             </div>
           ) : (
-            <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
               <EditorPane
                 {...editorPaneProps({
                   currentFile: mirrors?.currentFile ?? null,
@@ -918,7 +925,10 @@ export default function WorkspaceMainPanels({
                         surfaceLive={surfaceLive}
                         contentRevision={contentRevision}
                       >
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div
+                          data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible"
+                        >
                           {renderTabContent(tab, true, {
                             ...(isFileTab(tab) && tab.noteSurface
                               ? { noteSurface: tab.noteSurface }
@@ -943,12 +953,15 @@ export default function WorkspaceMainPanels({
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div
+      data-workspace-root=""
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:h-auto print:max-h-none print:overflow-visible"
+    >
       {tabBarPlacement === 'inline' ? tabBar : null}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:h-auto print:max-h-none print:overflow-visible">
         {splitLayoutMounted && layout && onResizeSplit ? (
           <div
-            className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-gray-300 p-1.5 dark:bg-black"
+            className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-gray-300 p-1.5 print:h-auto print:max-h-none print:overflow-visible dark:bg-black"
             {...{ [PANE_SPLIT_ROOT_ATTR]: '' }}
           >
             <WorkspaceSplitLayout
@@ -1022,7 +1035,8 @@ export default function WorkspaceMainPanels({
                       return (
                         <div
                           key={orphanTab.id}
-                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden"
+                          data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible"
                         >
                           {showOrphanExport ? (
                             <>
@@ -1088,7 +1102,8 @@ export default function WorkspaceMainPanels({
                         return (
                           <div
                             key={tab.id}
-                            className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden"
+                            data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible"
                           >
                             {exportLeaf ? (
                               <>
@@ -1128,7 +1143,8 @@ export default function WorkspaceMainPanels({
                       })}
 
                       {showChat && chatActive ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           {renderTabContent(
                             tabs.find((t) => t.kind === 'chat')!,
                             true,
@@ -1138,7 +1154,8 @@ export default function WorkspaceMainPanels({
                       ) : null}
 
                       {showTelegram && telegramActive ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           {renderTabContent(
                             tabs.find((t) => t.kind === 'telegram')!,
                             true,
@@ -1148,7 +1165,8 @@ export default function WorkspaceMainPanels({
                       ) : null}
 
                       {showSettings && settingsActive ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           {renderTabContent(
                             tabs.find((t) => t.kind === 'settings')!,
                             true,
@@ -1158,7 +1176,8 @@ export default function WorkspaceMainPanels({
                       ) : null}
 
                       {showContentSearch && contentSearchActive ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           {renderTabContent(
                             tabs.find((t) => t.kind === 'content-search')!,
                             true,
@@ -1168,7 +1187,8 @@ export default function WorkspaceMainPanels({
                       ) : null}
 
                       {showLlmAssist && llmAssistActive ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           {renderTabContent(
                             tabs.find((t) => t.kind === 'llm-assist')!,
                             true,
@@ -1178,7 +1198,8 @@ export default function WorkspaceMainPanels({
                       ) : null}
 
                       {showEmpty ? (
-                        <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden">
+                        <div data-workspace-pane-host=""
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden print:static print:h-auto print:max-h-none print:overflow-visible">
                           <EditorPane
                             {...editorPaneProps({
                               currentFile: null,

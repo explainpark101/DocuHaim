@@ -1,6 +1,6 @@
 [package]
 name = "docuhaim"
-version = "2.6.1"
+version = "2.6.2"
 description = "DocuHaim desktop shell"
 authors = ["Jaehyung Park"]
 edition = "2021"

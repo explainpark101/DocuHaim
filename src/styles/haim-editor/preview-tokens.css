@@ -137,11 +137,34 @@
 /* Focus / selection helpers from @tiptap/extensions — off by default; settings toggle on */
 html[data-haim-focus-outline='1'] .haim-editor .tiptap .haim-node-focused {
   outline: 1px dashed var(--md-theme-code-active-color);
-  outline-offset: 2px;
+  /* Inset so focus chrome does not expand layout / scroll metrics. */
+  outline-offset: -2px;
 }
 
 .haim-editor .tiptap .haim-node-focused {
   outline: none;
+}
+
+/*
+ * Selection chrome must not change box size. Positive outline-offset (and
+ * ProseMirror's default selectednode outline) was shifting code-block chrome
+ * under the pointer mid-click (e.g. copy button).
+ */
+.haim-editor .tiptap .ProseMirror-selectednode,
+.haim-editor .tiptap .ProseMirror-selectednoderange {
+  outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
+  outline-offset: -2px;
+}
+
+.haim-editor .tiptap li.ProseMirror-selectednode {
+  outline: none;
+}
+
+.haim-editor .tiptap li.ProseMirror-selectednode:after {
+  left: -2px;
+  right: -2px;
+  top: -2px;
+  bottom: -2px;
 }
 
 /* Drag handle portal target — gutter left of blocks */
@@ -205,7 +228,7 @@ html[data-haim-prose-line-numbers='1']
 
 .haim-editor .tiptap-mathematics-render--editable:hover {
   outline: 1px dashed var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-editor .block-math-error,
@@ -238,7 +261,7 @@ html[data-haim-prose-line-numbers='1']
 
 .haim-editor .haim-code-block.is-selected {
   outline: 2px solid var(--md-theme-code-active-color, #0ea5e9);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .haim-editor .haim-code-block.is-collapsed .haim-code-block__header {

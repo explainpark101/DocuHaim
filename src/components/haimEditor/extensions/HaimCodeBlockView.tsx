@@ -74,6 +74,8 @@ function IconActionButton({
           className={`haim-code-block__action${active ? ' is-copy-success' : ''}`}
           aria-label={label}
           {...(expanded !== undefined ? { 'aria-expanded': expanded } : {})}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={onClick}
         >
           {children}
@@ -300,7 +302,11 @@ function CodeBlockToolbar({
   extra?: ReactNode;
 }) {
   return (
-    <div className="haim-code-block__header">
+    <div
+      className="haim-code-block__header"
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       {editable && onLanguageChange ? (
         <CodeBlockLanguageSelect language={language} onChange={onLanguageChange} />
       ) : (

@@ -538,7 +538,8 @@ export function AppLayout({ children }: { children?: ReactNode }) {
 
   return (
     <div
-      className={`flex min-h-0 bg-gray-50 dark:bg-odp-bgSofter text-gray-800 dark:text-odp-fg font-sans ${
+      data-app-shell=""
+      className={`flex min-h-0 bg-gray-50 dark:bg-odp-bgSofter text-gray-800 dark:text-odp-fg font-sans print:h-auto print:max-h-none print:overflow-visible ${
         lockChatViewport
           ? 'fixed inset-x-0 z-0 flex-col overflow-hidden'
           : isDesktopApp()
@@ -712,7 +713,8 @@ export function AppLayout({ children }: { children?: ReactNode }) {
 
       {/* Main UI (Blurred if locked). Android: opacity scrim — filter:blur crashes WebView GPUs. */}
       <div
-        className={`flex min-h-0 flex-1 w-full flex-col overflow-hidden transition-all duration-300 ${
+        data-app-shell-main=""
+        className={`flex min-h-0 flex-1 w-full flex-col overflow-hidden transition-all duration-300 print:h-auto print:max-h-none print:overflow-visible ${
           !isUnlocked
             ? isTauriAndroid()
               ? 'android-lock-scrim'
@@ -720,7 +722,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             : ''
         }`}
       >
-        <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1 print:h-auto print:overflow-visible">
           {/* Mobile: backdrop when sidebar open (kept mounted for fade-out) */}
           {isMobile && (
             <button
@@ -835,9 +837,9 @@ export function AppLayout({ children }: { children?: ReactNode }) {
                     {/* Main Content Routes (z-50: above closed mobile sidebar z-40 so toolbar buttons receive taps) */}
           <div
             data-llm-assist-layout-root=""
-            className="relative z-50 flex min-h-0 min-w-0 flex-1 overflow-hidden"
+            className="relative z-50 flex min-h-0 min-w-0 flex-1 overflow-hidden print:h-auto print:max-h-none print:overflow-visible"
           >
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:h-auto print:max-h-none print:overflow-visible">
           <Routes>
             <Route
               path="*"
@@ -1246,7 +1248,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
         {/* Status Bar — z above editor chrome (z-10100) so md layers do not cover it on mobile */}
         <div
           data-app-status-bar=""
-          className="relative z-10200 flex h-6 shrink-0 items-center justify-between gap-2 border-t border-gray-200 bg-white/90 px-2 pb-[max(0px,env(safe-area-inset-bottom))] text-[10px] dark:border-odp-borderSoft dark:bg-odp-bgSoft/95 md:h-7 md:gap-3 md:px-3 md:text-[11px]"
+          className="relative z-10200 flex h-6 shrink-0 items-center justify-between gap-2 border-t border-gray-200 bg-white/90 px-2 pb-[max(0px,env(safe-area-inset-bottom))] text-[10px] print:hidden dark:border-odp-borderSoft dark:bg-odp-bgSoft/95 md:h-7 md:gap-3 md:px-3 md:text-[11px]"
         >
           <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-1 overflow-hidden">
             <FileUploadQueueStatusBar />

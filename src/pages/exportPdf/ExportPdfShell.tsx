@@ -459,7 +459,7 @@ export function ExportPdfShell({
       </div>
 
       <div
-        className="relative flex min-h-0 flex-1 flex-col"
+        className="relative flex min-h-0 flex-1 flex-col print:h-auto print:min-h-0 print:overflow-visible"
         style={{
           '--export-toc-width': `${tocWidth}px`,
           '--export-cover-sidebar-width': `${coverChromeWidth}px`,

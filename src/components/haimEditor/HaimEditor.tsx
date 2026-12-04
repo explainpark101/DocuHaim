@@ -2174,13 +2174,16 @@ export default function HaimEditor({
                       scrollRef={wysiwygScrollRef}
                       active
                     />
-                    <HaimDragHandleLayer
-                      editor={editor}
-                      onDraggingChange={(dragging) => {
-                        blockDragActiveRef.current = dragging;
-                        if (dragging) cancelPending();
-                      }}
-                    />
+                    {/* Hotfix: block drag reorder temporarily disabled (selection / chrome click shifts). */}
+                    {false ? (
+                      <HaimDragHandleLayer
+                        editor={editor}
+                        onDraggingChange={(dragging) => {
+                          blockDragActiveRef.current = dragging;
+                          if (dragging) cancelPending();
+                        }}
+                      />
+                    ) : null}
                   </Suspense>
                 ) : null}
                 <EditorContent editor={editor} className="haim-editor-content min-h-full w-full flex-1" />

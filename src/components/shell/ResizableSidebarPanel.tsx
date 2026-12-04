@@ -362,7 +362,7 @@ export default function ResizableSidebarPanel({
         : width;
 
   const sharedChromeClass =
-    'flex flex-col bg-white dark:bg-odp-bgSoft border-r border-gray-200 dark:border-odp-bgSofter';
+    'flex flex-col bg-white dark:bg-odp-bgSoft border-r border-gray-200 print:hidden dark:border-odp-bgSofter';
 
   const mobilePositionClass = mobileBelowTitlebar
     ? 'top-[var(--app-sidebar-mobile-top,2rem)] h-[calc(100dvh-var(--app-sidebar-mobile-top,2rem))]'

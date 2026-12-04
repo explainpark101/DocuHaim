@@ -84,7 +84,7 @@ export default function DesktopTitlebar({
 
   return (
     <header
-      className={`desktop-titlebar relative z-70 flex ${headerHeightClass} shrink-0 select-none items-stretch border-b border-gray-200 dark:border-odp-borderSoft ${
+      className={`desktop-titlebar relative z-70 flex ${headerHeightClass} shrink-0 select-none items-stretch border-b border-gray-200 print:hidden dark:border-odp-borderSoft ${
         splitTabs
           ? 'bg-gray-200 dark:bg-odp-bg'
           : 'bg-gray-50 dark:bg-odp-bgSoft'
