@@ -24,16 +24,18 @@ import {
   alignStackToMeasuredTop,
   bindScrollEnd,
   classifyHaimPaneScroll,
-  detectHaimScrollDir,
   estimateBlockMarkerStack,
   haimAnchorY,
-  haimLerpSpan,
+  haimMarkerLineEnd0,
   haimMarkersContentBottom,
   haimMaxScrollTop,
   haimProportionalScrollTop,
   isHaimScrollerPinActive,
+  mapHaimCmYToWysiwygContentY,
+  mapHaimWysiwygYToCmContentY,
   markersForScrollFrame,
   planHaimFollowerScrollTop,
+  resolveHaimScrollDir,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
   type HaimDataLineMarker,
@@ -114,44 +116,33 @@ function cmLineTop(view: EditorView, line0: number): number {
   return view.lineBlockAt(view.state.doc.line(lineNumber).from).top;
 }
 
+function cmLineBottom(view: EditorView, line0: number): number {
+  const lineNumber = Math.min(
+    Math.max(1, line0 + 1),
+    view.state.doc.lines,
+  );
+  const block = view.lineBlockAt(view.state.doc.line(lineNumber).from);
+  return block.top + block.height;
+}
+
 /**
- * Interpolate between neighboring data-line markers so tall images (one
- * source line, large WYSIWYG height) scroll smoothly against CM.
+ * Interpolate between neighboring data-line markers so tall images / long
+ * fences (one WYSIWYG box, many CM lines) stay invertible both ways.
  */
 function mapCmYToWysiwygContentY(
   view: EditorView,
   markers: DataLineMarker[],
   cmY: number,
 ): number | null {
-  if (markers.length === 0) return null;
-
   const lineBlock = view.lineBlockAtHeight(cmY);
   const line0 = view.state.doc.lineAt(lineBlock.from).number - 1;
-
-  let lo = 0;
-  for (let i = 0; i < markers.length; i += 1) {
-    const m = markers[i];
-    if (m && m.line0 <= line0) lo = i;
-  }
-  const a = markers[lo];
-  if (!a) return null;
-  const b = markers[lo + 1];
-
-  if (!b) {
-    const within =
-      lineBlock.height > 0
-        ? Math.max(0, Math.min(1, (cmY - lineBlock.top) / lineBlock.height))
-        : 0;
-    return a.top + a.height * within;
-  }
-
-  return haimLerpSpan(
+  return mapHaimCmYToWysiwygContentY({
+    markers,
     cmY,
-    cmLineTop(view, a.line0),
-    cmLineTop(view, b.line0),
-    a.top,
-    b.top,
-  );
+    cmLine0AtY: line0,
+    cmLineTop: (l0) => cmLineTop(view, l0),
+    cmLineBottom: (l0) => cmLineBottom(view, l0),
+  });
 }
 
 function mapWysiwygYToCmContentY(
@@ -159,37 +150,12 @@ function mapWysiwygYToCmContentY(
   markers: DataLineMarker[],
   wysiwygY: number,
 ): number | null {
-  if (markers.length === 0) return null;
-
-  let lo = 0;
-  for (let i = 0; i < markers.length; i += 1) {
-    const m = markers[i];
-    if (m && m.top <= wysiwygY) lo = i;
-  }
-  const a = markers[lo];
-  if (!a) return null;
-  const b = markers[lo + 1];
-
-  if (!b) {
-    const within = Math.max(
-      0,
-      Math.min(1, (wysiwygY - a.top) / a.height),
-    );
-    const block = view.lineBlockAt(
-      view.state.doc.line(
-        Math.min(Math.max(1, a.line0 + 1), view.state.doc.lines),
-      ).from,
-    );
-    return block.top + block.height * within;
-  }
-
-  return haimLerpSpan(
+  return mapHaimWysiwygYToCmContentY({
+    markers,
     wysiwygY,
-    a.top,
-    b.top,
-    cmLineTop(view, a.line0),
-    cmLineTop(view, b.line0),
-  );
+    cmLineTop: (l0) => cmLineTop(view, l0),
+    cmLineBottom: (l0) => cmLineBottom(view, l0),
+  });
 }
 
 function isImageEventTarget(target: EventTarget | null): boolean {
@@ -306,12 +272,17 @@ export function useHaimDoubleScrollSync({
           measuredTop: anchorTop,
         });
       }
-      return stacked.map((row) => ({
-        line0: row.line0,
-        top: row.top,
-        height: row.height,
-        el: wysiwyg,
-      }));
+      return stacked.map((row, index) => {
+        const entry = entries[index];
+        const blockNewlines = entry?.blockNewlines ?? 0;
+        return {
+          line0: row.line0,
+          lineEnd0: haimMarkerLineEnd0(row.line0, blockNewlines),
+          top: row.top,
+          height: row.height,
+          el: wysiwyg,
+        };
+      });
     };
 
     const rememberMarkers = (wysiwyg: HTMLElement): DataLineMarker[] => {
@@ -577,12 +548,11 @@ export function useHaimDoubleScrollSync({
         echo: cmEcho,
         now: Date.now(),
       });
-      const dir = detectHaimScrollDir(lastCmTop, top);
+      const dir = resolveHaimScrollDir(lastCmTop, top, lastDir);
       lastCmTop = top;
-      if (kind === 'echo') {
-        cmEcho = null;
-        return;
-      }
+      // Keep echo armed for the full TTL so settle / scrollTo echoes do not
+      // reverse-drive (tall fences amplify a 1px misclassify into a shake).
+      if (kind === 'echo') return;
       cmEcho = null;
       if (isScrollSyncSuppressed(suppressScrollSyncUntilRef)) return;
       lastDir = dir;
@@ -600,12 +570,9 @@ export function useHaimDoubleScrollSync({
         echo: wysiwygEcho,
         now: Date.now(),
       });
-      const dir = detectHaimScrollDir(lastWysiwygTop, top);
+      const dir = resolveHaimScrollDir(lastWysiwygTop, top, lastDir);
       lastWysiwygTop = top;
-      if (kind === 'echo') {
-        wysiwygEcho = null;
-        return;
-      }
+      if (kind === 'echo') return;
       wysiwygEcho = null;
       if (isScrollSyncSuppressed(suppressScrollSyncUntilRef)) return;
       lastDir = dir;

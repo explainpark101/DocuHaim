@@ -14,6 +14,13 @@
  *    remasure/resync on scrollend (scrollend + debounce fallback).
  *    Guidance: modern-web-guidance `defer-work-until-scroll-ends`.
  *
+ * 2b. Tall last fence / code-block scroll sawtooth
+ *    Cause: last [data-line] marker mapped each CM line's within-fraction
+ *    across the full WYSIWYG block height (and reverse onto the first CM
+ *    line only). Echo cleared after the first settle event; 1px dir flips
+ *    switched top/bottom pad anchors → sustained WYSIWYG shake.
+ *    Fix: lerp across line0…lineEnd0; keep echo for TTL; dir hysteresis.
+ *
  * 3. Double-rAF sync lock on every scroll frame
  *    Cause: releaseSyncLock nested two rAFs + timeout per sync.
  *    Fix: single rAF + short timeout.
@@ -91,6 +98,9 @@ export const HAIM_PERF_CHECKLIST = [
   'scroll-sync-defer-layout-while-typing',
   'scroll-sync-scrollend-flush',
   'scroll-sync-single-raf-lock',
+  'scroll-sync-tall-fence-line-span',
+  'scroll-sync-echo-ttl-keep',
+  'scroll-sync-dir-hysteresis',
   'source-line-dual-only',
   'source-line-defer-while-focused',
   'source-line-incremental-remap',

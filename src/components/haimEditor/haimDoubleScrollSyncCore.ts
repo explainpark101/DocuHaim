@@ -25,6 +25,12 @@ export const HAIM_SCROLL_PIN_RETAIN_FRAMES = 4;
 export const HAIM_SCROLL_ECHO_TTL_MS = 250;
 export const HAIM_SCROLL_ECHO_TOLERANCE_PX = 1.5;
 /**
+ * Ignore sub-threshold scrollTop noise when choosing the sync anchor edge.
+ * A 1px up/down flip switches top↔bottom pad and can sawtooth a tall block
+ * (long fenced code) into a sustained dual-pane shake.
+ */
+export const HAIM_SCROLL_DIR_HYSTERESIS_PX = 2;
+/**
  * Layout-settle retries after images/RO — keep short; typing must not
  * schedule these (see shouldDeferScrollLayoutResync).
  */
@@ -37,16 +43,45 @@ export type HaimScrollSyncSource = 'none' | 'cm' | 'wysiwyg';
 
 export type HaimDataLineMarker = {
   line0: number;
+  /**
+   * Inclusive 0-based last vault line covered by this top-level block.
+   * For long fences this spans many CM lines while `top`/`height` are one
+   * WYSIWYG box — mapping must lerp across this full CM span.
+   */
+  lineEnd0: number;
   top: number;
   height: number;
   el: HTMLElement;
 };
+
+/** Inclusive last source line for a block from its newline count. */
+export function haimMarkerLineEnd0(
+  line0: number,
+  blockNewlines: number,
+): number {
+  return line0 + Math.max(0, blockNewlines);
+}
 
 export function detectHaimScrollDir(
   prevTop: number,
   nextTop: number,
 ): HaimScrollDir {
   return nextTop >= prevTop ? 'down' : 'up';
+}
+
+/**
+ * Direction used for top/bottom pad anchors. Tiny deltas keep `lastDir`
+ * so measurement noise cannot flip the edge mid-block.
+ */
+export function resolveHaimScrollDir(
+  prevTop: number,
+  nextTop: number,
+  lastDir: HaimScrollDir,
+  hysteresisPx: number = HAIM_SCROLL_DIR_HYSTERESIS_PX,
+): HaimScrollDir {
+  const delta = nextTop - prevTop;
+  if (Math.abs(delta) < hysteresisPx) return lastDir;
+  return delta > 0 ? 'down' : 'up';
 }
 
 export function haimMaxScrollTop(scroller: HTMLElement): number {
@@ -306,6 +341,10 @@ export function shouldWriteFollowerScroll(options: {
  * Classify a pane scroll as the echo of our own write, or a user gesture.
  * A matching top inside the TTL is an echo. Anything else (no arm, expired
  * arm, or a different top) is a user gesture so the other pane still follows.
+ *
+ * Callers should keep the echo armed for the full TTL after a match (do not
+ * clear on the first event). A second settle/`scrollTo` event with a 1–2px
+ * drift otherwise becomes a reverse driver and oscillates tall blocks.
  */
 export function classifyHaimPaneScroll(options: {
   top: number;
@@ -321,6 +360,75 @@ export function classifyHaimPaneScroll(options: {
   const tolerance = options.tolerancePx ?? HAIM_SCROLL_ECHO_TOLERANCE_PX;
   if (Math.abs(options.top - echo.top) <= tolerance) return 'echo';
   return 'user';
+}
+
+export type HaimScrollMapMarker = Pick<
+  HaimDataLineMarker,
+  'line0' | 'lineEnd0' | 'top' | 'height'
+>;
+
+/**
+ * CM content Y → WYSIWYG content Y via neighboring [data-line] markers.
+ * Last / lone tall blocks (long code fences, images) lerp across the full
+ * CM line span of the marker (`line0`…`lineEnd0`), never one CM line across
+ * the whole WYSIWYG height (that sawtooth reverse-drives dual scroll).
+ */
+export function mapHaimCmYToWysiwygContentY(options: {
+  markers: ReadonlyArray<HaimScrollMapMarker>;
+  cmY: number;
+  /** 0-based vault line at `cmY`. */
+  cmLine0AtY: number;
+  cmLineTop: (line0: number) => number;
+  cmLineBottom: (line0: number) => number;
+}): number | null {
+  const { markers, cmY, cmLine0AtY } = options;
+  if (markers.length === 0) return null;
+
+  let lo = 0;
+  for (let i = 0; i < markers.length; i += 1) {
+    const m = markers[i];
+    if (m && m.line0 <= cmLine0AtY) lo = i;
+  }
+  const a = markers[lo];
+  if (!a) return null;
+  const b = markers[lo + 1];
+  const aStart = options.cmLineTop(a.line0);
+  const aEnd = b
+    ? options.cmLineTop(b.line0)
+    : options.cmLineBottom(Math.max(a.line0, a.lineEnd0));
+  const outStart = a.top;
+  const outEnd = b ? b.top : a.top + a.height;
+  return haimLerpSpan(cmY, aStart, aEnd, outStart, outEnd);
+}
+
+/**
+ * WYSIWYG content Y → CM content Y. Inverse of {@link mapHaimCmYToWysiwygContentY}
+ * when both sides share the same marker spans (incl. tall last fences).
+ */
+export function mapHaimWysiwygYToCmContentY(options: {
+  markers: ReadonlyArray<HaimScrollMapMarker>;
+  wysiwygY: number;
+  cmLineTop: (line0: number) => number;
+  cmLineBottom: (line0: number) => number;
+}): number | null {
+  const { markers, wysiwygY } = options;
+  if (markers.length === 0) return null;
+
+  let lo = 0;
+  for (let i = 0; i < markers.length; i += 1) {
+    const m = markers[i];
+    if (m && m.top <= wysiwygY) lo = i;
+  }
+  const a = markers[lo];
+  if (!a) return null;
+  const b = markers[lo + 1];
+  const inStart = a.top;
+  const inEnd = b ? b.top : a.top + a.height;
+  const outStart = options.cmLineTop(a.line0);
+  const outEnd = b
+    ? options.cmLineTop(b.line0)
+    : options.cmLineBottom(Math.max(a.line0, a.lineEnd0));
+  return haimLerpSpan(wysiwygY, inStart, inEnd, outStart, outEnd);
 }
 
 /**

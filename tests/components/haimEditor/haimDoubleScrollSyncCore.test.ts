@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HAIM_SCROLL_ALIGN_PAD_PX,
+  HAIM_SCROLL_DIR_HYSTERESIS_PX,
   HAIM_SCROLL_ECHO_TTL_MS,
   bindScrollEnd,
   classifyHaimPaneScroll,
@@ -10,11 +11,15 @@ import {
   HAIM_SCROLL_BOTTOM_EDGE_PX,
   haimComputeBottomOverscrollTarget,
   haimLerpSpan,
+  haimMarkerLineEnd0,
   haimScrollerPinTop,
   haimMarkersContentBottom,
   haimMaxScrollTop,
   haimScrollTopForBottomAlign,
+  mapHaimCmYToWysiwygContentY,
+  mapHaimWysiwygYToCmContentY,
   planHaimFollowerScrollTop,
+  resolveHaimScrollDir,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
   supportsScrollEndEvent,
@@ -32,6 +37,26 @@ describe('detectHaimScrollDir', () => {
 
   it('treats smaller top as up', () => {
     expect(detectHaimScrollDir(20, 10)).toBe('up');
+  });
+});
+
+describe('resolveHaimScrollDir', () => {
+  it('keeps lastDir inside the hysteresis band', () => {
+    expect(
+      resolveHaimScrollDir(100, 100 + HAIM_SCROLL_DIR_HYSTERESIS_PX - 0.5, 'up'),
+    ).toBe('up');
+    expect(
+      resolveHaimScrollDir(100, 100 - HAIM_SCROLL_DIR_HYSTERESIS_PX + 0.5, 'down'),
+    ).toBe('down');
+  });
+
+  it('updates direction once the delta clears hysteresis', () => {
+    expect(
+      resolveHaimScrollDir(100, 100 + HAIM_SCROLL_DIR_HYSTERESIS_PX, 'up'),
+    ).toBe('down');
+    expect(
+      resolveHaimScrollDir(100, 100 - HAIM_SCROLL_DIR_HYSTERESIS_PX, 'down'),
+    ).toBe('up');
   });
 });
 
@@ -404,6 +429,99 @@ describe('bidirectional scroll sync', () => {
         now: 1_000 + HAIM_SCROLL_ECHO_TTL_MS + 1,
       }),
     ).toBe('user');
+  });
+
+  it('keeps a settle echo classifiable while the arm stays for the TTL', () => {
+    const echo = { top: 432, armedAt: 1_000 };
+    expect(
+      classifyHaimPaneScroll({ top: 432, echo, now: 1_050 }),
+    ).toBe('echo');
+    // Second settle event (scrollTo / subpixel) with the same arm.
+    expect(
+      classifyHaimPaneScroll({ top: 432.5, echo, now: 1_080 }),
+    ).toBe('echo');
+  });
+});
+
+describe('tall last-block marker mapping (long fence)', () => {
+  // One WYSIWYG code block covering CM lines 0..99 (100 lines × 20px).
+  const tallFence = {
+    line0: 0,
+    lineEnd0: haimMarkerLineEnd0(0, 99),
+    top: 0,
+    height: 4000,
+  };
+  const cmLineTop = (line0: number) => line0 * 20;
+  const cmLineBottom = (line0: number) => line0 * 20 + 20;
+
+  it('maps mid-fence CM Y across the full WYSIWYG block, not one line', () => {
+    // CM span 0..2000 across 100 lines; mid of line 50 (y=1010) → 2020.
+    // Old bug: one CM line's within → whole 4000px (sawtooth per line).
+    expect(
+      mapHaimCmYToWysiwygContentY({
+        markers: [tallFence],
+        cmY: 50 * 20 + 10,
+        cmLine0AtY: 50,
+        cmLineTop,
+        cmLineBottom,
+      }),
+    ).toBe(2020);
+  });
+
+  it('maps mid-fence WYSIWYG Y across the full CM span, not the first line', () => {
+    expect(
+      mapHaimWysiwygYToCmContentY({
+        markers: [tallFence],
+        wysiwygY: 2000,
+        cmLineTop,
+        cmLineBottom,
+      }),
+    ).toBe(1000);
+  });
+
+  it('round-trips mid-fence positions without sawtooth drift', () => {
+    const cmY = 50 * 20 + 10;
+    const wysiwygY = mapHaimCmYToWysiwygContentY({
+      markers: [tallFence],
+      cmY,
+      cmLine0AtY: 50,
+      cmLineTop,
+      cmLineBottom,
+    });
+    expect(wysiwygY).not.toBeNull();
+    const back = mapHaimWysiwygYToCmContentY({
+      markers: [tallFence],
+      wysiwygY: wysiwygY!,
+      cmLineTop,
+      cmLineBottom,
+    });
+    expect(back).toBeCloseTo(cmY, 6);
+  });
+
+  it('still maps a tall last image (single source line) across its height', () => {
+    const image = {
+      line0: 3,
+      lineEnd0: haimMarkerLineEnd0(3, 0),
+      top: 100,
+      height: 800,
+    };
+    expect(
+      mapHaimCmYToWysiwygContentY({
+        markers: [image],
+        cmY: 3 * 20 + 10,
+        cmLine0AtY: 3,
+        cmLineTop,
+        cmLineBottom,
+      }),
+    ).toBe(100 + 400);
+    expect(
+      mapHaimWysiwygYToCmContentY({
+        markers: [image],
+        wysiwygY: 100 + 400,
+        cmLineTop,
+        cmLineBottom,
+      }),
+    ).toBe(3 * 20 + 10);
   });
 });
 
