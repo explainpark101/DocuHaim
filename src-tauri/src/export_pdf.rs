@@ -251,6 +251,7 @@ async fn write_pdf_windows(
 #[cfg(target_os = "macos")]
 async fn write_pdf_macos(window: &WebviewWindow, tmp: &Path) -> Result<(), String> {
   use block2::RcBlock;
+  use objc2::MainThreadMarker;
   use objc2_foundation::{NSData, NSError};
   use objc2_web_kit::{WKPDFConfiguration, WKWebView};
   use std::sync::{mpsc, Arc, Mutex};
@@ -262,9 +263,12 @@ async fn write_pdf_macos(window: &WebviewWindow, tmp: &Path) -> Result<(), Strin
   window
     .with_webview(move |wv| {
       // Safety: WKWebView APIs must run on the AppKit main thread.
+      // `with_webview` dispatches onto that thread; MainThreadMarker proves it
+      // for objc2-web-kit 0.3 (`WKPDFConfiguration::new(mtm)`).
       unsafe {
         let view: &WKWebView = &*wv.inner().cast();
-        let config = WKPDFConfiguration::new();
+        let mtm = MainThreadMarker::new().expect("PDF export requires AppKit main thread");
+        let config = WKPDFConfiguration::new(mtm);
         let tx_done = Arc::clone(&tx);
         let block = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
           let send = |r: Result<(), String>| {
