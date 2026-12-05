@@ -275,14 +275,14 @@ export function createPreviewScrollFollow(
     return ok;
   }
 
-  function queueFollow(): void {
-    if (followQueued || stopped) return;
-    followQueued = true;
-    requestAnimationFrame(() => {
-      followQueued = false;
-      followNow();
-    });
-  }
+  // function queueFollow(): void {
+  //   if (followQueued || stopped) return;
+  //   followQueued = true;
+  //   requestAnimationFrame(() => {
+  //     followQueued = false;
+  //     followNow();
+  //   });
+  // }
 
   function syncPreviewToEditorScrollTop(layout = false): void {
     const previewRoot = getters.getPreviewRoot();
