@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/react';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 
 type Props = {
-  editor: Editor;
+  editor: Editor | null;
   /** True while a block drag is in progress (pause dual content sync). */
   onDraggingChange?: ((dragging: boolean) => void) | undefined;
 };

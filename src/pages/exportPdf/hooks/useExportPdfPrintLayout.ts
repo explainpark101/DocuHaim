@@ -350,9 +350,10 @@ export function useExportPdfPrintLayout({
 
     setIsExportingPdf(true);
     try {
+      const pathOrId = currentFile?.path ?? currentFile?.id;
       const result = await exportWebviewPdf({
         printLayout: printLayoutRef.current,
-        notePath: currentFile?.path ?? currentFile?.id ?? null,
+        notePath: typeof pathOrId === 'string' ? pathOrId : null,
       });
       if (result.ok) {
         showAlert({

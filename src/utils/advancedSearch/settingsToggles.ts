@@ -88,8 +88,6 @@ import {
   type ExportPdfPreviewEngineId,
 } from '@/utils/exportPdf/exportPdfPreviewEngineSettings';
 import {
-  EXPORT_PDF_PAGINATION_MODE_OPTIONS,
-  loadExportPdfPaginationMode,
   saveExportPdfPaginationMode,
   type ExportPdfPaginationMode,
 } from '@/utils/exportPdf/exportPdfPaginationModeSettings';
@@ -1249,11 +1247,6 @@ export function applyExportPdfPreviewEngineCommand(
 export type ExportPdfPaginationModeCommandId =
   | 'settings-export-pdf-pagination-flow'
   | 'settings-export-pdf-pagination-pagedjs';
-
-const EXPORT_PDF_PAGINATION_MODE_COMMAND_BY_MODE = {
-  flow: 'settings-export-pdf-pagination-flow',
-  pagedjs: 'settings-export-pdf-pagination-pagedjs',
-} as const;
 
 export function isExportPdfPaginationModeCommandId(
   id: string | undefined | null,
