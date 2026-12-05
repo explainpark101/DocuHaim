@@ -41,11 +41,22 @@ describe('exportPdfPaginationModeSettings', () => {
     expect(EXPORT_PDF_PAGINATION_MODE_DEFAULT).toBe('flow');
   });
 
-  it('persists pagedjs and flow', () => {
+  it('coerces pagedjs saves to flow', () => {
     saveExportPdfPaginationMode('pagedjs');
-    expect(loadExportPdfPaginationMode()).toBe('pagedjs');
+    expect(loadExportPdfPaginationMode()).toBe('flow');
+    expect(window.localStorage.getItem('s3haim_export_pdf_pagination_mode')).toBe(
+      'flow',
+    );
     saveExportPdfPaginationMode('flow');
     expect(loadExportPdfPaginationMode()).toBe('flow');
+  });
+
+  it('migrates legacy stored pagedjs to flow', () => {
+    window.localStorage.setItem('s3haim_export_pdf_pagination_mode', 'pagedjs');
+    expect(loadExportPdfPaginationMode()).toBe('flow');
+    expect(window.localStorage.getItem('s3haim_export_pdf_pagination_mode')).toBe(
+      'flow',
+    );
   });
 
   it('resets unknown stored values to flow', () => {
