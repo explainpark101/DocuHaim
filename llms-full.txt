@@ -1,6 +1,6 @@
 # Docu Haim
 
-Generated: 2026-11-26T03:36:46.062Z
+Generated: 2026-12-05T05:18:45.044Z
 
 ============================================================
 Advanced Search
@@ -2436,7 +2436,7 @@ type CoverElement =
 
 | Stage | Behavior |
 |-------|----------|
-| Note MdPreview | Replace leading cover comment with a mount host; **auto-mount** `CoverSlide` when `enabled` (re-hydrate if preview DOM recreates). Cover uses `cover.pageSizeId` aspect + scaled fonts. Cover paper always **light**; body below follows editor theme. Click opens Export cover editor confirm. |
+| Note preview | Replace leading cover comment with a mount host. **HaimEditor**: TipTap `ReactNodeViewRenderer` (`NoteCoverView`) mounts `CoverSlide` inside the PM node view (no nested `createRoot`). **md-editor-rt**: `hydrateNoteCoverPreview` mounts into preview hosts and must teardown before DOM replace. Cover uses `cover.pageSizeId` aspect + scaled fonts. Cover paper always **light**; body below follows editor theme. Click opens Export cover editor confirm. |
 | Export / print | Persist toolbar paper size onto `cover.pageSizeId` while editing; restore toolbar from cover when entering cover edit. Render/print as before (`--print-cover-fit-*`, named `@page size`, logical page 1). |
 | MD download / image bundle | `planMarkdownImageExport` / `embedMarkdownImagesAsDataUris` also rewrite `bg.imagePath` and image-element `path` (same as body wiki/md images): `.pictures/…` zip/folder mode, or `data:` URIs for single-file base64. Also runs `ensureNoteCoverWebfontsInMarkdown` so `webfonts` is filled for portable fonts. |
 | Editor | Mutate JSON via upsert; fold cover JSON with gutter chevron (persisted in IndexedDB per document); never rely on in-body shortcodes for cover |
@@ -2461,9 +2461,9 @@ Editor fold: first cover line shows a chevron left of line numbers (`cursor-poin
 | 도형 스타일 | `src/utils/noteCover/shapeStyle.ts` |
 | 레이어 트리 | `src/utils/noteCover/layerTree.ts` |
 | 에디터 UI | `src/components/noteCover/*` |
-| Preview mount | `src/utils/noteCoverPlaceholderMarkdownIt.ts`, `hydrateNoteCoverPreview.ts`, `NoteCoverPreviewMount.tsx` |
+| Preview mount | `noteCoverPlaceholderMarkdownIt.ts`, `NoteCoverPreviewMount.tsx`; Haim: `extensions/NoteCover.ts` + `NoteCoverView.tsx`; legacy md-editor: `hydrateNoteCoverPreview.ts` |
 | Editor fold | `src/utils/noteCover/noteCoverFoldExtension.ts`, `noteCoverFoldStateDb.ts` |
-| Export | `src/pages/ExportPDFPage.jsx` |
+| Export | `src/pages/exportPdf/ExportPDFPage.tsx`; desktop PDF via Rust `export_webview_pdf` (WebView silent print) |
 | MD image download | `src/utils/markdownImageExport.ts` (cover paths included) |
 | Cover webfonts | `src/utils/noteCover/webfonts.ts`, `src/styles/builtin-webfonts.css` |
 

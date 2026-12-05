@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-26T03:37:21.863Z",
-  "totalBytes": 4699013,
+  "generatedAt": "2026-12-05T05:19:24.965Z",
+  "totalBytes": 4701054,
   "assets": [
     {
       "file": "assets/vendor-aws-hJDgVEKM.js",
@@ -14,7 +14,7 @@
       "label": "React 런타임"
     },
     {
-      "file": "assets/vendor-lucide-Bo8me5Pj.js",
+      "file": "assets/vendor-lucide-BxR1KMEn.js",
       "bytes": 824449,
       "label": "아이콘"
     },
@@ -44,13 +44,13 @@
       "label": "Markdown 엔진"
     },
     {
-      "file": "assets/vendor-radix-ClWfNC7b.js",
+      "file": "assets/vendor-radix-DkkvgW7s.js",
       "bytes": 157267,
       "label": "UI 컴포넌트"
     },
     {
-      "file": "assets/index-B93fYrFN.css",
-      "bytes": 493531,
+      "file": "assets/index-Du0GVjXs.css",
+      "bytes": 495041,
       "label": "스타일시트"
     },
     {
@@ -59,8 +59,8 @@
       "label": "시작 화면"
     },
     {
-      "file": "assets/index-Bdv3Df6K.js",
-      "bytes": 2311412,
+      "file": "assets/index-CU9hBJmj.js",
+      "bytes": 2311943,
       "label": "앱 코어"
     }
   ]
