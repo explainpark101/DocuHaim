@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-05T08:16:00.585Z",
+  "generatedAt": "2026-12-05T10:28:44.866Z",
   "totalBytes": 4701054,
   "assets": [
     {
@@ -59,7 +59,7 @@
       "label": "시작 화면"
     },
     {
-      "file": "assets/index-BERj-Ngp.js",
+      "file": "assets/index-CpwVLNEO.js",
       "bytes": 2311943,
       "label": "앱 코어"
     }
