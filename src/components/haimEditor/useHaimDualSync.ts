@@ -127,7 +127,7 @@ export function useHaimDualSync({
   notifyCmDocChanged: () => void;
   flush: () => void;
   cancelPending: () => void;
-  pushEditorMarkdownToCmNow: () => void;
+  pushEditorMarkdownToCmNow: () => Promise<void>;
   pushCmMarkdownToEditorNow: () => void;
 } {
   const originRef = useRef<SyncOrigin>(null);
@@ -457,23 +457,31 @@ export function useHaimDualSync({
   }, []);
 
   /**
-   * Push current TipTap vault markdown into CM immediately (even if CM focused).
-   * Used after wiki-image upload so source + WYSIWYG stay in sync.
+   * Push current TipTap vault markdown into CM (even if CM focused).
+   * Yields once before serialize so image-insert / large docs do not stall
+   * keystrokes; CM replace uses the async worker/WASM line-diff path.
    */
-  const pushEditorMarkdownToCmNow = useCallback(() => {
+  const pushEditorMarkdownToCmNow = useCallback(async () => {
     if (!editor) return;
     clearTipTapTimer();
     clearCmTimer();
+    await yieldToMain();
+    if (editor.isDestroyed) return;
     const md = editorToVaultMarkdown(editor, metaPrefixRef.current);
     lastPushedMdRef.current = md;
     onVaultChangeRef.current(md);
     const cm = cmViewRef.current;
     if (!cm) return;
-    bumpScrollSuppress(suppressScrollSyncUntilRef);
-    runWithOrigin(originRef, 'external', () => {
-      replaceCmDocPreservingView(cm, md);
-    });
-  }, [editor, cmViewRef, metaPrefixRef, suppressScrollSyncUntilRef]);
+    bumpScrollSuppress(suppressScrollSyncUntilRef, 400);
+    originRef.current = 'external';
+    try {
+      await replaceCmDocPreservingViewAsync(cm, md);
+    } finally {
+      void Promise.resolve().then(() => {
+        if (originRef.current === 'external') originRef.current = null;
+      });
+    }
+  }, [editor, cmViewRef, metaPrefixRef, suppressScrollSyncUntilRef, originRef]);
 
   /**
    * Push CM doc into TipTap + vault immediately.

@@ -26,6 +26,12 @@ import {
 } from '@/components/haimEditor/useHaimDualSync';
 import { preferHaimSourceSurface } from '@/components/haimEditor/preferHaimSourceSurface';
 import {
+  bumpHaimScrollSuppressUntil,
+  HAIM_IMAGE_INSERT_SCROLL_SUPPRESS_MS,
+  insertHaimWikiImagesPreservingScroll,
+} from '@/components/haimEditor/haimInsertWikiImages';
+import { yieldToMain } from '@/components/haimEditor/yieldToMain';
+import {
   queryHaimSourceFormatState,
   type HaimToolbarToggleState,
 } from '@/components/haimEditor/haimSourceFormatState';
@@ -1340,6 +1346,10 @@ export default function HaimEditor({
         if (!paths.length) return [];
 
         cancelPending();
+        bumpHaimScrollSuppressUntil(
+          suppressScrollSyncUntilRef,
+          HAIM_IMAGE_INSERT_SCROLL_SUPPRESS_MS,
+        );
         const markup = `${paths.map((p) => `![[${p}]]`).join('\n\n')}\n\n`;
 
         if (insertTarget.surface === 'cm') {
@@ -1352,29 +1362,26 @@ export default function HaimEditor({
           cm.dispatch({
             changes: { from, to, insert: markup },
             selection: EditorSelection.cursor(from + markup.length),
+            scrollIntoView: false,
           });
+          await yieldToMain();
           pushCmMarkdownToEditorNow();
           originRef.current = null;
         } else {
           originRef.current = 'external';
-          // Insert all wiki nodes at the captured TipTap range (first replaces).
           const size = editor.state.doc.content.size;
-          let from = Math.max(0, Math.min(insertTarget.from, size));
-          let to = Math.max(from, Math.min(insertTarget.to, size));
-          const nodes = paths.map((path) => ({
-            type: 'wikiImage' as const,
-            attrs: {
-              path,
-              options: '',
-              alt: path,
-              width: null,
-              height: null,
-              background: null,
-            },
-          }));
-          editor.chain().focus().insertContentAt({ from, to }, nodes).run();
+          const from = Math.max(0, Math.min(insertTarget.from, size));
+          const to = Math.max(from, Math.min(insertTarget.to, size));
+          insertHaimWikiImagesPreservingScroll({
+            editor,
+            from,
+            to,
+            images: paths.map((path) => ({ path, alt: path })),
+            wysiwygScrollEl: wysiwygScrollRef.current,
+          });
           invalidateMarkdownCache(editor);
-          pushEditorMarkdownToCmNow();
+          // Yield + worker/WASM CM replace so image insert does not stall typing.
+          await pushEditorMarkdownToCmNow();
           originRef.current = null;
         }
         return paths;
@@ -1398,6 +1405,7 @@ export default function HaimEditor({
       lastAuthorRef,
       pushCmMarkdownToEditorNow,
       pushEditorMarkdownToCmNow,
+      suppressScrollSyncUntilRef,
     ],
   );
 

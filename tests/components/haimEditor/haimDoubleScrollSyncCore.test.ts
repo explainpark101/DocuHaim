@@ -22,6 +22,7 @@ import {
   planHaimFollowerScrollTop,
   resolveHaimScrollDir,
   shouldAcceptHaimScrollDriver,
+  shouldAllowHaimLayoutScrollTop,
   shouldApplyHaimLayoutFollowerWrite,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
@@ -248,6 +249,21 @@ describe('shouldAcceptHaimScrollDriver / layout write deadband', () => {
       shouldApplyHaimLayoutFollowerWrite({
         currentTop: 100,
         nextTop: 100 + HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX,
+      }),
+    ).toBe(true);
+  });
+
+  it('blocks layout resync from yanking mid-doc scroll to the top', () => {
+    expect(
+      shouldAllowHaimLayoutScrollTop({
+        currentTop: 800,
+        nextTop: 0,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAllowHaimLayoutScrollTop({
+        currentTop: 800,
+        nextTop: 820,
       }),
     ).toBe(true);
   });

@@ -41,7 +41,7 @@ import {
   planHaimFollowerScrollTop,
   resolveHaimScrollDir,
   shouldAcceptHaimScrollDriver,
-  shouldApplyHaimLayoutFollowerWrite,
+  shouldAllowHaimLayoutScrollTop,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
   type HaimDataLineMarker,
@@ -387,7 +387,7 @@ export function useHaimDoubleScrollSync({
       if (Math.abs(scroller.scrollTop - next) < 0.5) return;
       if (
         options?.layout &&
-        !shouldApplyHaimLayoutFollowerWrite({
+        !shouldAllowHaimLayoutScrollTop({
           currentTop: scroller.scrollTop,
           nextTop: next,
         })

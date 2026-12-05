@@ -29,6 +29,13 @@
  *    on scroll frames; driver lock until scrollend+echo TTL; layout write
  *    deadband; overflow-anchor:none on dual scrollers.
  *
+ * 2d. Wiki-image insert jumps WYSIWYG to top + stalls typing
+ *    Cause: chain().focus().insertContentAt scrollIntoView; layout resync
+ *    with stale markers planned nextTop≈0; TipTap→CM serialize on the
+ *    keystroke task after upload.
+ *    Fix: PM insert without scrollIntoView + scroller pin; layout anti-jump
+ *    to top; yieldToMain + async worker/WASM line-diff CM replace.
+ *
  * 3. Double-rAF sync lock on every scroll frame
  *    Cause: releaseSyncLock nested two rAFs + timeout per sync.
  *    Fix: single rAF + short timeout.

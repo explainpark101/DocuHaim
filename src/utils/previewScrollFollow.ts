@@ -160,7 +160,6 @@ function findEditorHost(
 export function createPreviewScrollFollow(
   getters: PreviewScrollFollowGetters,
 ): PreviewScrollFollowController {
-  let followQueued = false;
   let retryTimers: ReturnType<typeof setTimeout>[] = [];
   let bindRetryTimer: ReturnType<typeof setTimeout> | null = null;
   let bindRetryCount = 0;

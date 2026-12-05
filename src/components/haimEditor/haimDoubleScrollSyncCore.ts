@@ -391,6 +391,28 @@ export function shouldApplyHaimLayoutFollowerWrite(options: {
   return Math.abs(options.nextTop - options.currentTop) >= deadband;
 }
 
+/**
+ * Layout/image resync must not yank a mid-document view to the top.
+ * Stale/empty markers after wiki-image insert often plan nextTop≈0.
+ */
+export function shouldAllowHaimLayoutScrollTop(options: {
+  currentTop: number;
+  nextTop: number;
+  deadbandPx?: number;
+  /** Current scroll treated as "mid doc" above this. */
+  midDocPx?: number;
+  /** Planned top at or below this counts as a jump-to-top. */
+  topEdgePx?: number;
+}): boolean {
+  if (!shouldApplyHaimLayoutFollowerWrite(options)) return false;
+  const midDocPx = options.midDocPx ?? 48;
+  const topEdgePx = options.topEdgePx ?? 8;
+  if (options.currentTop >= midDocPx && options.nextTop <= topEdgePx) {
+    return false;
+  }
+  return true;
+}
+
 export type HaimScrollMapMarker = Pick<
   HaimDataLineMarker,
   'line0' | 'lineEnd0' | 'top' | 'height'
