@@ -9,11 +9,15 @@
  * Perf contract (dual pane):
  * - Scroll path: rAF-coalesce + warm marker cache only (no full remasure).
  * - Layout path (RO / images): invalidate cache; defer remasure+resync until
- *   scrollend / idle when typing or content-sync suppress is active
- *   (modern-web-guidance: defer-work-until-scroll-ends).
- * - Layout resync never writes scrollTop on the focused pane.
+ *   scrollend when scrolling / typing / content-sync suppress is active
+ *   (modern-web-guidance: defer-work-until-scroll-ends). Wheel often leaves
+ *   both panes unfocused — scrollingActive is required, not focus alone.
+ * - Scroll frames keep a stale marker cache (no ratio flip mid-image-load).
+ * - Layout resync never writes scrollTop on the focused pane; deadband skips
+ *   tiny nudges that re-enter the scroll loop (tall images).
  * - A user scroll still moves the other pane when that pane has focus.
- * - Programmatic follower writes are echo-tagged so they do not reverse-drive.
+ * - Programmatic follower writes are echo-tagged; driver lock until scrollend
+ *   blocks the follower from reverse-driving.
  */
 
 import { useEffect, useRef } from 'react';
@@ -36,6 +40,8 @@ import {
   markersForScrollFrame,
   planHaimFollowerScrollTop,
   resolveHaimScrollDir,
+  shouldAcceptHaimScrollDriver,
+  shouldApplyHaimLayoutFollowerWrite,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
   type HaimDataLineMarker,
@@ -206,6 +212,10 @@ export function useHaimDoubleScrollSync({
     let lastWysiwygTop = 0;
     let lastDir: ScrollDir = 'up';
     let lastDriver: Exclude<SyncSource, 'none'> = 'cm';
+    /** User-gesture driver; follower cannot steal until scrollend. */
+    let lockedDriver: Exclude<SyncSource, 'none'> | null = null;
+    /** True between a scroll event and scrollend (either pane). */
+    let scrollingActive = false;
     let imageRetryTimers: ReturnType<typeof setTimeout>[] = [];
     let resizeObserver: ResizeObserver | null = null;
     /** Cached [data-line] geometry — invalidated on layout/image/content changes. */
@@ -213,7 +223,7 @@ export function useHaimDoubleScrollSync({
     let markerGeneration = 0;
     let cacheGeneration = -1;
     let imageResyncCoalesceRaf = 0;
-    /** Layout dirty while typing/suppress — flush on scrollend / idle. */
+    /** Layout dirty while typing/scroll/suppress — flush on scrollend / idle. */
     let layoutDirty = false;
     let unbindScrollEnds: (() => void) | null = null;
     /** True while applying a follower write (sync scroll listeners re-enter). */
@@ -222,6 +232,8 @@ export function useHaimDoubleScrollSync({
     let wysiwygEcho: HaimScrollEcho | null = null;
     let cmEchoTimer: ReturnType<typeof setTimeout> | null = null;
     let wysiwygEchoTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Release driver lock after scrollend + echo window (follower settle). */
+    let unlockDriverTimer: ReturnType<typeof setTimeout> | null = null;
 
     const invalidateMarkerCache = () => {
       markerGeneration += 1;
@@ -292,12 +304,16 @@ export function useHaimDoubleScrollSync({
       return measured;
     };
 
-    /** Scroll rAF: cached content-Y only. Dirty cache → null (ratio scroll). */
+    /**
+     * Scroll rAF: last measured stack (stale OK). Ratio only when never measured.
+     * Dirty generation from image/RO must not flip mapping mid-gesture.
+     */
     const getMarkers = (_wysiwyg: HTMLElement): DataLineMarker[] | null => {
       const cached = markersForScrollFrame(
         markerCache,
         cacheGeneration,
         markerGeneration,
+        { allowStale: true },
       );
       if (!cached) return null;
       return cached as DataLineMarker[];
@@ -324,6 +340,18 @@ export function useHaimDoubleScrollSync({
         clearTimeout(wysiwygEchoTimer);
         wysiwygEchoTimer = null;
       }
+      if (unlockDriverTimer != null) {
+        clearTimeout(unlockDriverTimer);
+        unlockDriverTimer = null;
+      }
+    };
+
+    const scheduleUnlockDriver = () => {
+      if (unlockDriverTimer != null) clearTimeout(unlockDriverTimer);
+      unlockDriverTimer = setTimeout(() => {
+        unlockDriverTimer = null;
+        lockedDriver = null;
+      }, HAIM_SCROLL_ECHO_TTL_MS);
     };
 
     const armEcho = (pane: Exclude<SyncSource, 'none'>, top: number) => {
@@ -349,6 +377,7 @@ export function useHaimDoubleScrollSync({
       pane: Exclude<SyncSource, 'none'>,
       scroller: HTMLElement,
       top: number,
+      options?: { layout?: boolean },
     ) => {
       // A doc replace is re-pinning this scroller. A layout resync in the
       // same frames would pull bottom overscroll back up to the caret.
@@ -356,6 +385,15 @@ export function useHaimDoubleScrollSync({
       const max = haimMaxScrollTop(scroller);
       const next = Math.max(0, Math.min(max, top));
       if (Math.abs(scroller.scrollTop - next) < 0.5) return;
+      if (
+        options?.layout &&
+        !shouldApplyHaimLayoutFollowerWrite({
+          currentTop: scroller.scrollTop,
+          nextTop: next,
+        })
+      ) {
+        return;
+      }
       // Arm before the write so a synchronous scroll listener sees the echo.
       armEcho(pane, next);
       setScrollerTop(scroller, next);
@@ -370,11 +408,16 @@ export function useHaimDoubleScrollSync({
         suppressed: isScrollSyncSuppressed(suppressScrollSyncUntilRef),
         tipTapFocused: Boolean(wysiwyg && isWysiwygFocused(wysiwyg)),
         cmFocused: Boolean(view && isCmFocused(view)),
+        scrolling: scrollingActive,
       };
     };
 
     /** CM scrolled → drive WYSIWYG (marker-pair interpolation + padding overscroll). */
-    const syncWysiwygFromCm = (dir: ScrollDir, userGesture: boolean) => {
+    const syncWysiwygFromCm = (
+      dir: ScrollDir,
+      userGesture: boolean,
+      layout = false,
+    ) => {
       const view = cmViewRef.current;
       const wysiwyg = wysiwygScrollRef.current;
       if (!view || !wysiwyg) return;
@@ -389,6 +432,7 @@ export function useHaimDoubleScrollSync({
 
       const scrollDom = view.scrollDOM;
       const markers = getMarkers(wysiwyg);
+      const writeOpts = layout ? { layout: true } : undefined;
       if (!markers) {
         writeFollower(
           'wysiwyg',
@@ -398,6 +442,7 @@ export function useHaimDoubleScrollSync({
             haimMaxScrollTop(scrollDom),
             haimMaxScrollTop(wysiwyg),
           ),
+          writeOpts,
         );
         lastWysiwygTop = wysiwyg.scrollTop;
         return;
@@ -416,12 +461,16 @@ export function useHaimDoubleScrollSync({
         mappedContentY: mapCmYToWysiwygContentY(view, markers, anchorY),
       });
       if (top == null) return;
-      writeFollower('wysiwyg', wysiwyg, top);
+      writeFollower('wysiwyg', wysiwyg, top, writeOpts);
       lastWysiwygTop = wysiwyg.scrollTop;
     };
 
     /** WYSIWYG scrolled → drive CM (marker-pair interpolation + padding overscroll). */
-    const syncCmFromWysiwyg = (dir: ScrollDir, userGesture: boolean) => {
+    const syncCmFromWysiwyg = (
+      dir: ScrollDir,
+      userGesture: boolean,
+      layout = false,
+    ) => {
       const view = cmViewRef.current;
       const wysiwyg = wysiwygScrollRef.current;
       if (!view || !wysiwyg) return;
@@ -436,6 +485,7 @@ export function useHaimDoubleScrollSync({
 
       const scrollDom = view.scrollDOM;
       const markers = getMarkers(wysiwyg);
+      const writeOpts = layout ? { layout: true } : undefined;
       if (!markers) {
         writeFollower(
           'cm',
@@ -445,6 +495,7 @@ export function useHaimDoubleScrollSync({
             haimMaxScrollTop(wysiwyg),
             haimMaxScrollTop(scrollDom),
           ),
+          writeOpts,
         );
         lastCmTop = scrollDom.scrollTop;
         return;
@@ -463,7 +514,7 @@ export function useHaimDoubleScrollSync({
         mappedContentY: mapWysiwygYToCmContentY(view, markers, anchorY),
       });
       if (top == null) return;
-      writeFollower('cm', scrollDom, top);
+      writeFollower('cm', scrollDom, top, writeOpts);
       lastCmTop = scrollDom.scrollTop;
     };
 
@@ -471,13 +522,14 @@ export function useHaimDoubleScrollSync({
       driver: Exclude<SyncSource, 'none'>,
       dir: ScrollDir,
       userGesture: boolean,
+      layout = false,
     ) => {
       if (disposed || applying) return;
       if (isScrollSyncSuppressed(suppressScrollSyncUntilRef)) return;
       applying = true;
       try {
-        if (driver === 'cm') syncWysiwygFromCm(dir, userGesture);
-        else syncCmFromWysiwyg(dir, userGesture);
+        if (driver === 'cm') syncWysiwygFromCm(dir, userGesture, layout);
+        else syncCmFromWysiwyg(dir, userGesture, layout);
       } finally {
         applying = false;
       }
@@ -487,7 +539,7 @@ export function useHaimDoubleScrollSync({
     const resyncAfterLayout = () => {
       if (disposed || applying) return;
       if (shouldDeferScrollLayoutResync(readDeferFlags())) return;
-      applyDriverSync(lastDriver, lastDir, false);
+      applyDriverSync(lastDriver, lastDir, false, true);
     };
 
     /**
@@ -531,8 +583,13 @@ export function useHaimDoubleScrollSync({
       runLayoutResyncChain();
     };
 
-    /** Flush deferred layout work once scrolling rests (or idle fallback). */
+    /**
+     * Flush deferred layout once scrolling rests. Keep driver lock through the
+     * echo window so follower settle (image height) cannot reverse-drive.
+     */
     const flushDeferredLayout = () => {
+      scrollingActive = false;
+      scheduleUnlockDriver();
       if (disposed || !layoutDirty) return;
       if (shouldDeferScrollLayoutResync(readDeferFlags())) return;
       runLayoutResyncChain();
@@ -542,6 +599,7 @@ export function useHaimDoubleScrollSync({
       if (disposed) return;
       const view = cmViewRef.current;
       if (!view) return;
+      scrollingActive = true;
       const top = view.scrollDOM.scrollTop;
       const kind = classifyHaimPaneScroll({
         top,
@@ -551,12 +609,20 @@ export function useHaimDoubleScrollSync({
       const dir = resolveHaimScrollDir(lastCmTop, top, lastDir);
       lastCmTop = top;
       // Keep echo armed for the full TTL so settle / scrollTo echoes do not
-      // reverse-drive (tall fences amplify a 1px misclassify into a shake).
+      // reverse-drive (tall fences / images amplify a misclassify into a shake).
       if (kind === 'echo') return;
       cmEcho = null;
       if (isScrollSyncSuppressed(suppressScrollSyncUntilRef)) return;
+      if (!shouldAcceptHaimScrollDriver({ pane: 'cm', lockedDriver })) {
+        return;
+      }
       lastDir = dir;
       lastDriver = 'cm';
+      lockedDriver = 'cm';
+      if (unlockDriverTimer != null) {
+        clearTimeout(unlockDriverTimer);
+        unlockDriverTimer = null;
+      }
       applyDriverSync('cm', dir, true);
     };
 
@@ -564,6 +630,7 @@ export function useHaimDoubleScrollSync({
       if (disposed) return;
       const wysiwyg = wysiwygScrollRef.current;
       if (!wysiwyg) return;
+      scrollingActive = true;
       const top = wysiwyg.scrollTop;
       const kind = classifyHaimPaneScroll({
         top,
@@ -575,8 +642,16 @@ export function useHaimDoubleScrollSync({
       if (kind === 'echo') return;
       wysiwygEcho = null;
       if (isScrollSyncSuppressed(suppressScrollSyncUntilRef)) return;
+      if (!shouldAcceptHaimScrollDriver({ pane: 'wysiwyg', lockedDriver })) {
+        return;
+      }
       lastDir = dir;
       lastDriver = 'wysiwyg';
+      lockedDriver = 'wysiwyg';
+      if (unlockDriverTimer != null) {
+        clearTimeout(unlockDriverTimer);
+        unlockDriverTimer = null;
+      }
       applyDriverSync('wysiwyg', dir, true);
     };
 
@@ -659,6 +734,12 @@ export function useHaimDoubleScrollSync({
       lastWysiwygTop = wysiwyg.scrollTop;
       lastDir = 'up';
       lastDriver = 'cm';
+      lockedDriver = null;
+      scrollingActive = false;
+      // Overflow anchoring fights programmatic follower writes when images
+      // change height under the viewport (Chromium scroll anchoring).
+      wysiwyg.style.overflowAnchor = 'none';
+      cm.style.overflowAnchor = 'none';
 
       detach = () => {
         wysiwyg.removeEventListener('scroll', onWysiwyg);
@@ -691,6 +772,8 @@ export function useHaimDoubleScrollSync({
       detach?.();
       cmEcho = null;
       wysiwygEcho = null;
+      lockedDriver = null;
+      scrollingActive = false;
       markerCache = null;
       layoutDirty = false;
     };

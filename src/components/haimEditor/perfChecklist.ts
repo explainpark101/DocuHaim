@@ -21,6 +21,14 @@
  *    switched top/bottom pad anchors → sustained WYSIWYG shake.
  *    Fix: lerp across line0…lineEnd0; keep echo for TTL; dir hysteresis.
  *
+ * 2c. Image load / RO mid-scroll shake
+ *    Cause: wheel leaves both panes unfocused so layout resync ran during
+ *    scroll; dirty marker generation flipped to ratio scroll; follower
+ *    settle stole the driver; tiny layout writes re-entered sync.
+ *    Fix: scrollingActive defers layout until scrollend; stale marker cache
+ *    on scroll frames; driver lock until scrollend+echo TTL; layout write
+ *    deadband; overflow-anchor:none on dual scrollers.
+ *
  * 3. Double-rAF sync lock on every scroll frame
  *    Cause: releaseSyncLock nested two rAFs + timeout per sync.
  *    Fix: single rAF + short timeout.
@@ -68,7 +76,8 @@
  * - HaimEditor skips parent `value` echo (lastEmitted) + local-input debounce window.
  * - Follower rewrite skipped while focused; focusing the follower flushes last-edit author once.
  * - getCachedMarkdown / getCachedVaultMarkdown skip work when PM doc identity unchanged.
- * - Scroll sync: rAF uses cache only; dirty cache is ratio scroll; scrollend measures.
+ * - Scroll sync: rAF uses last marker cache (stale OK); scrollend remasures;
+ *   layout deferred while scrolling/focused; driver lock + layout deadband.
  * - HaimSourceLine only when dual + scroll sync enabled; idle flush remaps once.
  * - LLM Assist open does not render the editor tree.
  * - vite manualChunks: vendor-tiptap separate from vendor-md-editor.
@@ -101,6 +110,10 @@ export const HAIM_PERF_CHECKLIST = [
   'scroll-sync-tall-fence-line-span',
   'scroll-sync-echo-ttl-keep',
   'scroll-sync-dir-hysteresis',
+  'scroll-sync-defer-while-scrolling',
+  'scroll-sync-stale-markers-on-frame',
+  'scroll-sync-driver-lock',
+  'scroll-sync-layout-write-deadband',
   'source-line-dual-only',
   'source-line-defer-while-focused',
   'source-line-incremental-remap',

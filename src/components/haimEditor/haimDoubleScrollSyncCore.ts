@@ -18,23 +18,28 @@ export const HAIM_SCROLL_BOTTOM_EDGE_PX = 4;
 export const HAIM_SCROLL_PIN_RETAIN_FRAMES = 4;
 /**
  * How long a programmatic follower scroll is treated as an echo.
- * Long enough for a late `scroll` event on a busy frame, short enough that
- * a later real gesture is not swallowed. This replaces the old exclusive
- * lock, which dropped the other pane's scroll while it was held.
+ * Long enough for late settle / image-height remap scrolls on a busy frame.
+ * Pair with driver-lock-until-scrollend so a misclassify cannot reverse-drive.
  */
-export const HAIM_SCROLL_ECHO_TTL_MS = 250;
-export const HAIM_SCROLL_ECHO_TOLERANCE_PX = 1.5;
+export const HAIM_SCROLL_ECHO_TTL_MS = 320;
+export const HAIM_SCROLL_ECHO_TOLERANCE_PX = 4;
 /**
  * Ignore sub-threshold scrollTop noise when choosing the sync anchor edge.
  * A 1px up/down flip switches top↔bottom pad and can sawtooth a tall block
- * (long fenced code) into a sustained dual-pane shake.
+ * (long fenced code / images) into a sustained dual-pane shake.
  */
 export const HAIM_SCROLL_DIR_HYSTERESIS_PX = 2;
 /**
- * Layout-settle retries after images/RO — keep short; typing must not
- * schedule these (see shouldDeferScrollLayoutResync).
+ * Layout resync (image load / RO) must not nudge the follower by a few px —
+ * that re-enters scroll sync and shakes tall images.
  */
-export const HAIM_SCROLL_IMAGE_RETRY_MS = [0, 120, 360] as const;
+export const HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX = 8;
+/**
+ * Layout-settle retries after images/RO — remasure often, write sparsely.
+ * Typing / active scroll must not schedule these
+ * (see shouldDeferScrollLayoutResync).
+ */
+export const HAIM_SCROLL_IMAGE_RETRY_MS = [0, 160, 400] as const;
 /** Fallback when `scrollend` is unavailable (Baseline Newly Available). */
 export const HAIM_SCROLL_END_FALLBACK_MS = 100;
 
@@ -343,8 +348,8 @@ export function shouldWriteFollowerScroll(options: {
  * arm, or a different top) is a user gesture so the other pane still follows.
  *
  * Callers should keep the echo armed for the full TTL after a match (do not
- * clear on the first event). A second settle/`scrollTo` event with a 1–2px
- * drift otherwise becomes a reverse driver and oscillates tall blocks.
+ * clear on the first event). Pair with {@link shouldAcceptHaimScrollDriver}
+ * so a settle that drifts past tolerance cannot reverse-drive.
  */
 export function classifyHaimPaneScroll(options: {
   top: number;
@@ -360,6 +365,30 @@ export function classifyHaimPaneScroll(options: {
   const tolerance = options.tolerancePx ?? HAIM_SCROLL_ECHO_TOLERANCE_PX;
   if (Math.abs(options.top - echo.top) <= tolerance) return 'echo';
   return 'user';
+}
+
+/**
+ * While a user gesture owns the driver, ignore the follower becoming a new
+ * driver until the lock clears (scrollend + echo window). Stops image/RO
+ * settle scrolls from ping-pong.
+ */
+export function shouldAcceptHaimScrollDriver(options: {
+  pane: Exclude<HaimScrollSyncSource, 'none'>;
+  lockedDriver: Exclude<HaimScrollSyncSource, 'none'> | null;
+}): boolean {
+  if (!options.lockedDriver) return true;
+  return options.pane === options.lockedDriver;
+}
+
+/** Skip tiny layout-only follower nudges that re-enter the scroll loop. */
+export function shouldApplyHaimLayoutFollowerWrite(options: {
+  currentTop: number;
+  nextTop: number;
+  deadbandPx?: number;
+}): boolean {
+  const deadband =
+    options.deadbandPx ?? HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX;
+  return Math.abs(options.nextTop - options.currentTop) >= deadband;
 }
 
 export type HaimScrollMapMarker = Pick<
@@ -450,6 +479,7 @@ export function haimLerpSpan(
 /**
  * Defer expensive layout remasure / follower scroll writes while:
  * - content sync is suppressing scroll echoes, or
+ * - either pane is actively scrolling (wheel often leaves both unfocused), or
  * - the user is typing in either pane (focus).
  *
  * Guidance: keep scroll-path work cheap; run layout work after settle
@@ -459,8 +489,11 @@ export function shouldDeferScrollLayoutResync(options: {
   suppressed: boolean;
   tipTapFocused: boolean;
   cmFocused: boolean;
+  /** True between a scroll event and the matching scrollend. */
+  scrolling?: boolean;
 }): boolean {
   if (options.suppressed) return true;
+  if (options.scrolling) return true;
   if (options.tipTapFocused || options.cmFocused) return true;
   return false;
 }
@@ -477,16 +510,20 @@ export function haimProportionalScrollTop(
 }
 
 /**
- * Scroll frames may use a cache from the same generation only.
- * A miss returns null so the caller does not measure.
+ * Scroll frames prefer the last measured marker stack.
+ * When the generation is dirty (image/RO), still return the stale cache so
+ * the gesture does not flip to ratio scroll mid-frame (image shake).
+ * Pass `allowStale: false` to require a fresh generation (tests / idle).
  */
 export function markersForScrollFrame<T>(
   cache: readonly T[] | null,
   cacheGeneration: number,
   currentGeneration: number,
+  options?: { allowStale?: boolean },
 ): readonly T[] | null {
   if (!cache) return null;
-  if (cacheGeneration !== currentGeneration) return null;
+  const allowStale = options?.allowStale !== false;
+  if (cacheGeneration !== currentGeneration && !allowStale) return null;
   return cache;
 }
 

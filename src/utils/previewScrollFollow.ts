@@ -40,13 +40,19 @@ export type PreviewScrollFollowController = {
 type SyncSource = 'none' | 'editor' | 'preview' | 'follow';
 type ScrollPane = 'editor' | 'preview';
 
-const RETRY_MS = [0, 16, 48, 120, 280] as const;
+/** Image settle retries — sparse writes; layout deadband skips tiny nudges. */
+const RETRY_MS = [0, 160, 400] as const;
 const BIND_RETRY_MS = 50;
 const BIND_RETRY_MAX = 40;
 /** Match the pad used when aligning preview to the editor top line. */
 const SCROLL_ALIGN_PAD_PX = 32;
-/** Safari may deliver the echo `scroll` after layout, past a double-rAF. */
-const SYNC_LOCK_RELEASE_MS = 32;
+/**
+ * Hold the sync lock long enough for image-height settle scrolls and Safari
+ * late echo events. Too short (tens of ms) lets the follower reverse-drive.
+ */
+const SYNC_LOCK_RELEASE_MS = 320;
+/** Skip tiny programmatic nudges from image retries that re-enter sync. */
+const LAYOUT_WRITE_DEADBAND_PX = 8;
 
 function isConnectedElement(el: HTMLElement | null): el is HTMLElement {
   return Boolean(el?.isConnected);
@@ -59,9 +65,15 @@ function offsetTopWithinScroller(el: HTMLElement, scroller: HTMLElement): number
   return elRect.top - scrollerRect.top + scroller.scrollTop;
 }
 
-function setScrollerTop(scroller: HTMLElement, top: number): void {
+function setScrollerTop(
+  scroller: HTMLElement,
+  top: number,
+  options?: { layout?: boolean },
+): void {
   const next = Math.max(0, top);
-  if (Math.abs(scroller.scrollTop - next) < 0.5) return;
+  const delta = Math.abs(scroller.scrollTop - next);
+  if (delta < 0.5) return;
+  if (options?.layout && delta < LAYOUT_WRITE_DEADBAND_PX) return;
   scroller.scrollTop = next;
   // Safari sometimes ignores the first scrollTop write on overflow:auto.
   if (Math.abs(scroller.scrollTop - next) > 1) {
@@ -272,7 +284,7 @@ export function createPreviewScrollFollow(
     });
   }
 
-  function syncPreviewToEditorScrollTop(): void {
+  function syncPreviewToEditorScrollTop(layout = false): void {
     const previewRoot = getters.getPreviewRoot();
     const view = getters.getView();
     if (!previewRoot || !view) return;
@@ -293,7 +305,7 @@ export function createPreviewScrollFollow(
         : 0;
     const relativeTop = offsetTopWithinScroller(el, scroller);
     const target = relativeTop + el.offsetHeight * within - SCROLL_ALIGN_PAD_PX;
-    setScrollerTop(scroller, target);
+    setScrollerTop(scroller, target, layout ? { layout: true } : undefined);
   }
 
   function syncEditorToPreviewScrollTop(): void {
@@ -391,10 +403,22 @@ export function createPreviewScrollFollow(
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
     if (!imageListenerRoot?.contains(target)) return;
-    queueFollow();
+    // Image height changes mid-scroll: remap editor→preview with layout
+    // deadband. Do not reverse-drive from preview while the lock is held.
     clearRetryTimers();
     for (const ms of RETRY_MS) {
-      retryTimers.push(setTimeout(() => followNow(), ms));
+      retryTimers.push(
+        setTimeout(() => {
+          if (stopped) return;
+          if (syncingFrom === 'preview') return;
+          syncingFrom = 'follow';
+          try {
+            syncPreviewToEditorScrollTop(true);
+          } finally {
+            releaseSyncLock('follow');
+          }
+        }, ms),
+      );
     }
   }
 

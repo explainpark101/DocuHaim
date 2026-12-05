@@ -3,6 +3,7 @@ import {
   HAIM_SCROLL_ALIGN_PAD_PX,
   HAIM_SCROLL_DIR_HYSTERESIS_PX,
   HAIM_SCROLL_ECHO_TTL_MS,
+  HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX,
   bindScrollEnd,
   classifyHaimPaneScroll,
   detectHaimScrollDir,
@@ -20,6 +21,8 @@ import {
   mapHaimWysiwygYToCmContentY,
   planHaimFollowerScrollTop,
   resolveHaimScrollDir,
+  shouldAcceptHaimScrollDriver,
+  shouldApplyHaimLayoutFollowerWrite,
   shouldDeferScrollLayoutResync,
   shouldWriteFollowerScroll,
   supportsScrollEndEvent,
@@ -207,6 +210,46 @@ describe('shouldDeferScrollLayoutResync', () => {
         cmFocused: false,
       }),
     ).toBe(false);
+  });
+
+  it('defers while either pane is actively scrolling (wheel often unfocused)', () => {
+    expect(
+      shouldDeferScrollLayoutResync({
+        suppressed: false,
+        tipTapFocused: false,
+        cmFocused: false,
+        scrolling: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('shouldAcceptHaimScrollDriver / layout write deadband', () => {
+  it('blocks the opposite pane while a driver lock is held', () => {
+    expect(
+      shouldAcceptHaimScrollDriver({ pane: 'cm', lockedDriver: 'cm' }),
+    ).toBe(true);
+    expect(
+      shouldAcceptHaimScrollDriver({ pane: 'wysiwyg', lockedDriver: 'cm' }),
+    ).toBe(false);
+    expect(
+      shouldAcceptHaimScrollDriver({ pane: 'wysiwyg', lockedDriver: null }),
+    ).toBe(true);
+  });
+
+  it('skips tiny layout-only follower writes', () => {
+    expect(
+      shouldApplyHaimLayoutFollowerWrite({
+        currentTop: 100,
+        nextTop: 100 + HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX - 1,
+      }),
+    ).toBe(false);
+    expect(
+      shouldApplyHaimLayoutFollowerWrite({
+        currentTop: 100,
+        nextTop: 100 + HAIM_SCROLL_LAYOUT_WRITE_DEADBAND_PX,
+      }),
+    ).toBe(true);
   });
 });
 
@@ -598,10 +641,11 @@ describe('bindScrollEnd', () => {
 });
 
 describe('scroll frame marker cache', () => {
-  it('does not remasure when the cache generation is dirty', () => {
+  it('keeps a stale cache on scroll frames so image/RO dirty does not flip to ratio', () => {
     const cache = [{ line0: 0, top: 0, height: 20 }];
     expect(markersForScrollFrame(cache, 1, 1)).toBe(cache);
-    expect(markersForScrollFrame(cache, 1, 2)).toBeNull();
+    expect(markersForScrollFrame(cache, 1, 2)).toBe(cache);
+    expect(markersForScrollFrame(cache, 1, 2, { allowStale: false })).toBeNull();
     expect(markersForScrollFrame(null, 0, 0)).toBeNull();
     expect(haimProportionalScrollTop(50, 100, 200)).toBe(100);
   });
